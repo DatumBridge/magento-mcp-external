@@ -831,3 +831,77 @@ func percentOf(part, whole float64) float64 {
 	}
 	return part / whole * 100
 }
+
+// ------------------------------------------------------ task 17: cart view
+
+func numberField(v interface{}) float64 {
+	switch n := v.(type) {
+	case float64:
+		return n
+	case int:
+		return float64(n)
+	case int64:
+		return float64(n)
+	}
+	return 0
+}
+
+// cartViewCard turns a GraphQL cart into the chatbox cart_view block: one row
+// per line with quantity and line total, plus the grand total.
+func cartViewCard(cart map[string]interface{}) map[string]interface{} {
+	if cart == nil {
+		return nil
+	}
+	rawItems, _ := cart["items"].([]interface{})
+	items := make([]map[string]interface{}, 0, len(rawItems))
+	var sum float64
+	var count int
+	for _, raw := range rawItems {
+		it, _ := raw.(map[string]interface{})
+		if it == nil {
+			continue
+		}
+		product, _ := it["product"].(map[string]interface{})
+		prices, _ := it["prices"].(map[string]interface{})
+		unitObj, _ := prices["price"].(map[string]interface{})
+		unit := numberField(unitObj["value"])
+		qty := int(numberField(it["quantity"]))
+		if qty < 1 {
+			qty = 1
+		}
+		line := unit * float64(qty)
+		sum += line
+		count += qty
+		sku, _ := product["sku"].(string)
+		row := map[string]interface{}{
+			"id":        sku,
+			"sku":       sku,
+			"name":      product["name"],
+			"price":     formatMoney(unit),
+			"quantity":  qty,
+			"lineTotal": formatMoney(line),
+		}
+		if img, _ := product["small_image"].(map[string]interface{}); img != nil {
+			if u, _ := img["url"].(string); u != "" {
+				row["imageUrl"] = u
+			}
+		}
+		items = append(items, row)
+	}
+	total := sum
+	if p, _ := cart["prices"].(map[string]interface{}); p != nil {
+		if gt, _ := p["grand_total"].(map[string]interface{}); gt != nil {
+			total = numberField(gt["value"])
+		}
+	}
+	if q := int(numberField(cart["total_quantity"])); q > 0 {
+		count = q
+	}
+	return map[string]interface{}{
+		"items":         items,
+		"totalQuantity": count,
+		"subtotal":      formatMoney(sum),
+		"total":         formatMoney(total),
+		"currency":      cardCurrency,
+	}
+}

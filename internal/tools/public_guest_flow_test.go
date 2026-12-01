@@ -672,6 +672,15 @@ func TestPublicGetCart(t *testing.T) {
 		if gt["value"].(float64) != 1700000 || gt["currency"] != "VND" {
 			t.Fatalf("grand_total = %v", gt)
 		}
+		card := out["card"].(map[string]interface{})
+		rows := card["items"].([]interface{})
+		first := rows[0].(map[string]interface{})
+		if len(rows) != 2 || first["sku"] != "A" || first["quantity"].(float64) != 2 || first["lineTotal"] != "1,000,000" {
+			t.Fatalf("card rows = %v", rows)
+		}
+		if card["total"] != "1,700,000" || card["totalQuantity"].(float64) != 3 {
+			t.Fatalf("card totals = %v", card)
+		}
 	})
 
 	t.Run("empty_cart_has_zero_quantity_and_no_items", func(t *testing.T) {

@@ -994,7 +994,11 @@ func handleMagentoPublicGetCart(args json.RawMessage) map[string]interface{} {
 	if err := json.Unmarshal(data, &resp); err != nil {
 		return rawResult(data)
 	}
-	return jsonResult(map[string]interface{}{"cart_id": cartID, "cart": resp.Cart})
+	result := map[string]interface{}{"cart_id": cartID, "cart": resp.Cart}
+	if card := cartViewCard(resp.Cart); card != nil {
+		result["card"] = card
+	}
+	return jsonResult(result)
 }
 
 func enrichGraphQLProductItem(item map[string]interface{}, baseURL string) {

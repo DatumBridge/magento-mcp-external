@@ -34,3 +34,4 @@ A customer asks: "Xem giỏ hàng của tôi", "Giỏ hàng có gì rồi?".
 |---|---|---|
 | `cart_id` | "guest-cart-hash" | Guest cart ID |
 | `cart` | {...} | Items, quantities, prices and grand total |
+| `card` | {...} | `cart_view` card: `items` (sku, name, price, quantity, lineTotal, imageUrl), `totalQuantity`, `subtotal`, `total`. Copy it verbatim into a ```cart_view block; never recompute totals. Absent when the cart is empty or missing. |
