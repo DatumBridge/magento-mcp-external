@@ -73,6 +73,10 @@ var allTools = []string{
 	// Logged-in customer (2)
 	"magento_external_public_my_orders",
 	"magento_external_public_my_order_detail",
+	// Public shopping (3)
+	"magento_external_public_get_store_stock",
+	"magento_external_public_compare_products",
+	"magento_external_public_suggest_by_budget",
 	// Complaints (3)
 	"magento_external_public_get_ticket_options",
 	"magento_external_public_create_ticket",

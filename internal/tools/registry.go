@@ -28,6 +28,9 @@ var toolOutputs = map[string]string{
 	"magento_external_public_create_cart":          "cart_id",
 	"magento_external_public_add_to_cart":          "cart_id, cart_created, cart, user_errors",
 	"magento_external_public_get_cart":             "cart_id, cart",
+	"magento_external_public_get_store_stock":      "card, stores_in_stock, stores_out_of_stock",
+	"magento_external_public_compare_products":     "card, highlights, not_found",
+	"magento_external_public_suggest_by_budget":    "card, items, totals",
 	"magento_external_public_lookup_order":         "verified, order, card, order_access_token, token_expires_at",
 	"magento_external_public_update_delivery":      "success, changes, message, card",
 	"magento_external_public_get_exchange_options": "success, eligible, item, card",
@@ -197,6 +200,7 @@ func Register() ([]mcp.ToolDesc, map[string]mcp.ToolHandler) {
 	registerProductMediaTools(add)
 	registerCartTools(add)
 	registerPublicCatalogTools(add)
+	registerPublicShoppingTools(add)
 	registerPublicOrderTools(add)
 	registerPublicExchangeTools(add)
 	registerPublicCustomerTools(add)

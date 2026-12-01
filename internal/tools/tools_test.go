@@ -19,8 +19,8 @@ func clearToolFilterEnv(t *testing.T) {
 func TestRegisterFullScopeByDefault(t *testing.T) {
 	clearToolFilterEnv(t)
 	descs, handlers := tools.Register()
-	if len(descs) != 66 {
-		t.Fatalf("expected full tool scope (66 tools), got %d", len(descs))
+	if len(descs) != 69 {
+		t.Fatalf("expected full tool scope (69 tools), got %d", len(descs))
 	}
 
 	wantedTools := []string{
@@ -29,10 +29,12 @@ func TestRegisterFullScopeByDefault(t *testing.T) {
 		"magento_external_update_product", "magento_external_delete_product", "magento_external_list_product_types",
 		"magento_external_get_product_import_template", "magento_external_import_create_products", "magento_external_import_update_products",
 		"magento_external_get_media_import_status", "magento_external_get_related_products",
-		// Public Storefront (7)
+		// Public Storefront (10)
 		"magento_external_public_search_products", "magento_external_public_get_product", "magento_external_public_get_outfit",
 		"magento_external_public_list_categories", "magento_external_public_create_cart",
 		"magento_external_public_add_to_cart", "magento_external_public_get_cart",
+		"magento_external_public_get_store_stock", "magento_external_public_compare_products",
+		"magento_external_public_suggest_by_budget",
 		// Orders (6)
 		"magento_external_list_orders", "magento_external_get_order", "magento_external_add_order_comment",
 		"magento_external_cancel_order", "magento_external_hold_order", "magento_external_verify_and_get_order",
@@ -607,11 +609,14 @@ func TestPublicSearchProductsRequiresSearch(t *testing.T) {
 func TestPublicToolsRequiredArgs(t *testing.T) {
 	clearToolFilterEnv(t)
 	want := map[string]string{
-		"magento_external_public_search_products": "search",
-		"magento_external_public_get_product":     "sku",
-		"magento_external_public_get_outfit":      "sku",
-		"magento_external_public_add_to_cart":     "sku",
-		"magento_external_public_get_cart":        "cart_id",
+		"magento_external_public_search_products":   "search",
+		"magento_external_public_get_product":       "sku",
+		"magento_external_public_get_outfit":        "sku",
+		"magento_external_public_add_to_cart":       "sku",
+		"magento_external_public_get_cart":          "cart_id",
+		"magento_external_public_get_store_stock":   "sku",
+		"magento_external_public_compare_products":  "skus",
+		"magento_external_public_suggest_by_budget": "budget",
 	}
 	descs, _ := tools.Register()
 	for _, d := range descs {

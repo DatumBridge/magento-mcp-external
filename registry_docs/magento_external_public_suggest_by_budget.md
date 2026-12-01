@@ -1,0 +1,60 @@
+# magento_external_public_suggest_by_budget
+
+Suggest in-stock products that fit a shopper's budget and total the savings, for guest shoppers without authentication via Magento 2 GraphQL.
+
+This tool is public and does not require authentication or API keys.
+
+## Audience
+
+| Who | Token |
+|---|---|
+| anonymous | none |
+
+## Agent rules
+
+- Call this tool when a guest shopper states a total budget and wants offers that fit it.
+- `budget` is the total in VND. Do not ask for a budget the shopper has not given.
+- Show the result by copying `card` verbatim, as JSON, inside a ```budget_offer ... ``` block, then add one or two sentences. Do not recompute totals: they come from store prices.
+- Only in-stock products within the budget are returned; if `message` says none fits, say so and offer the closest direction without inventing products.
+- Does not require credentials_json or OAuth tokens.
+
+## When to call
+
+A customer asks: "Em có 3 triệu thì phối được gì?", "Ngân sách 2 triệu có ưu đãi nào không?".
+
+## Parameters
+
+| Name | Required | Type | Sample | Related tool | Meaning |
+|---|---|---|---|---|---|
+| `budget` | yes | number | 3000000 | — | Total budget in VND |
+| `search` | no | string | "đầm" | — | Product-type keyword |
+| `style` | no | string | "dự tiệc" | — | Occasion or style words |
+| `category_id` | no | string | "61" | `magento_external_public_list_categories` → `categoryList[0].id` | Magento category to look in |
+| `max_items` | no | integer | 4 | — | Products to pick (default 4, max 8) |
+| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. |
+
+## Success fields
+
+| Name | Sample | Meaning |
+|---|---|---|
+| `card` | {...} | `{budget, items, totals}`, copy verbatim into the budget_offer block |
+| `items` | [...] | Chosen products in product card format |
+| `totals` | {"total":"2,900,000","saved":"600,000"} | Total, original total, saved amount, remaining budget, discount percent |
+
+## Error codes
+
+| Code | When | What to do |
+|---|---|---|
+| `VALIDATION_ERROR` | A required argument is missing or invalid | Fix the argument from the shopper's message or a product result and retry once |
+| `NOT_FOUND` | The SKU does not exist in the store | Tell the shopper; never invent a product |
+| `RATE_LIMIT` | The store answered 429 | Retry at most three times with exponential backoff |
+| `UPSTREAM_ERROR` | The store GraphQL endpoint failed | Apologise briefly and offer to try again |
+
+## Cases
+
+| Case | Result |
+|---|---|
+| Products fit the budget | Up to `max_items` different products, best discount first, total within budget |
+| Nothing in stock fits | `message` set, `items` empty, no `card` |
+| `budget` missing or 0 | VALIDATION_ERROR |
+| `search` returns nothing | Search is relaxed to the product-type keywords, then retried |
