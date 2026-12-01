@@ -283,7 +283,7 @@ const stockProductQuery = `query StockProduct($sku: String!) {
 }`
 
 const pickupLocationsQuery = `query PickupLocations($pageSize: Int, $productsInfo: [ProductInfoInput]) {
-	pickup_locations(pageSize: $pageSize, productsInfo: $productsInfo) {
+	pickupLocations(pageSize: $pageSize, productsInfo: $productsInfo) {
 		total_count
 		items {
 			pickup_location_code
@@ -315,10 +315,10 @@ func queryPickupLocations(client *magento.GraphQLClient, skus []string) ([]picku
 	var resp struct {
 		PickupLocations struct {
 			Items []pickupLocation `json:"items"`
-		} `json:"pickup_locations"`
+		} `json:"pickupLocations"`
 	}
 	if err := json.Unmarshal(data, &resp); err != nil {
-		return nil, fmt.Errorf("decode pickup_locations response: %w", err)
+		return nil, fmt.Errorf("decode pickupLocations response: %w", err)
 	}
 	return resp.PickupLocations.Items, nil
 }

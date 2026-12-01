@@ -8,11 +8,11 @@ import (
 	"testing"
 )
 
-const pickupAll = `{"data":{"pickup_locations":{"total_count":2,"items":[
+const pickupAll = `{"data":{"pickupLocations":{"total_count":2,"items":[
 {"pickup_location_code":"hn","name":"SLAUNCH Hà Nội","city":"Hà Nội","street":"1 Tràng Tiền","region":"Hà Nội","phone":"0123"},
 {"pickup_location_code":"hcm","name":"SLAUNCH HCM","city":"Hồ Chí Minh","street":"2 Nguyễn Huệ","region":"HCM","phone":"0456"}]}}}`
 
-const pickupOnlyHN = `{"data":{"pickup_locations":{"total_count":1,"items":[
+const pickupOnlyHN = `{"data":{"pickupLocations":{"total_count":1,"items":[
 {"pickup_location_code":"hn","name":"SLAUNCH Hà Nội","city":"Hà Nội","street":"1 Tràng Tiền","region":"Hà Nội","phone":"0123"}]}}}`
 
 const configurableStockPayload = `{"data":{"products":{"items":[{"id":1,"sku":"WF-DR-007","name":"Đầm Test","stock_status":"IN_STOCK","url_key":"dam-test",
@@ -38,7 +38,7 @@ func storeStockResponder(c gqlCall) (int, string) {
 		if first["sku"] == "WF-DR-007-M-BLK" {
 			return http.StatusOK, pickupOnlyHN
 		}
-		return http.StatusOK, `{"data":{"pickup_locations":{"total_count":0,"items":[]}}}`
+		return http.StatusOK, `{"data":{"pickupLocations":{"total_count":0,"items":[]}}}`
 	}
 	return http.StatusOK, `{"data":{}}`
 }
