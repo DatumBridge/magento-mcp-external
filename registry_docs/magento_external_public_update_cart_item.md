@@ -26,10 +26,10 @@ A customer asks: "Bớt cho mình 1 cái", "Đổi áo này thành 3 cái".
 
 | Name | Required | Type | Sample | Related tool | Meaning |
 |---|---|---|---|---|---|
-| `cart_id` | yes | string | "guest-cart-hash" | `magento_external_public_add_to_cart` → `cart_id` | Guest cart ID |
-| `sku` | yes | string | "WF-SK-013" | `magento_external_public_get_cart` → `card.items[].sku` | SKU of the cart line |
-| `qty` | yes | integer | 2 | — | New total quantity, whole number ≥ 1 |
-| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. |
+| `cart_id` | yes | string | `"hI7SjzOgLImfHKKjdEqCsbWpYP9kTRWk"` | `magento_external_public_add_to_cart` → `cart_id` | Cart ID copied exactly from an earlier result. |
+| `sku` | yes | string | `"WF-ST-008-BLK-S"` | `magento_external_public_get_cart` → `card.items[].sku` | SKU of the cart line exactly as the cart shows it (for items with colors/sizes this is the child SKU, not the parent). |
+| `qty` | yes | integer | `2` | — | NEW TOTAL quantity of that line, whole number ≥ 1, as a JSON number. The cart holds 3 and the shopper wants one less → `2`. To remove the line use `magento_external_public_remove_cart_item`. |
+| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. Normally omit it. |
 
 ## Success fields
 

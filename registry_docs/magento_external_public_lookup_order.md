@@ -29,9 +29,9 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 
 | Name | Required | Type | Sample | Related tool | Meaning |
 |---|---|---|---|---|---|
-| `order_number` | yes | string | "#000000123" | — | Order number as the shopper typed it; `#`, spaces and missing leading zeros are accepted |
-| `verification` | yes | string | "0901234567" | — | Email or phone used on the order; `+84`/`84` prefixes are accepted |
-| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the connected store (`credentials_json.base_url`), then `MAGENTO_BASE_URL` |
+| `order_number` | yes | string | `"#000000123"` | — | Order number exactly as the shopper typed it; `#`, spaces and missing leading zeros are accepted (`"123"`, `"#000000123"`). Ask the shopper when missing. |
+| `verification` | yes | string | `"0901234567"` | — | The email or the phone number used on that order, as the shopper typed it (`"an@example.com"`, `"0901234567"`, `"+84901234567"`). Ask the shopper when missing; never reuse one from another order. |
+| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. Normally omit it. |
 
 ## Success fields
 

@@ -24,9 +24,9 @@ A customer asks: "Bỏ áo này khỏi giỏ", "Xoá chân váy đi".
 
 | Name | Required | Type | Sample | Related tool | Meaning |
 |---|---|---|---|---|---|
-| `cart_id` | yes | string | "guest-cart-hash" | `magento_external_public_add_to_cart` → `cart_id` | Guest cart ID |
-| `sku` | yes | string | "WF-SK-013" | `magento_external_public_get_cart` → `card.items[].sku` | SKU of the cart line |
-| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. |
+| `cart_id` | yes | string | `"hI7SjzOgLImfHKKjdEqCsbWpYP9kTRWk"` | `magento_external_public_add_to_cart` → `cart_id` | Cart ID copied exactly from an earlier result. |
+| `sku` | yes | string | `"WF-ST-008-BLK-S"` | `magento_external_public_get_cart` → `card.items[].sku` | SKU of the cart line exactly as the cart shows it (child SKU for items with colors/sizes). |
+| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. Normally omit it. |
 
 ## Success fields
 

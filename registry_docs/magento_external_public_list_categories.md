@@ -21,10 +21,10 @@ A customer asks to view the shop's department or category tree ("Shop có nhữn
 
 ## Parameters
 
-| Name | Required | Type | Sample | Meaning |
-|---|---|---|---|---|
-| `category_id` | no | string | "2" | Parent category ID |
-| `store_url` | no | string | "https://store.com" | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. |
+| Name | Required | Type | Sample | Related tool | Meaning |
+|---|---|---|---|---|---|
+| `category_id` | no | string | `"2"` | `magento_external_public_list_categories` → `categoryList[].id` | Parent category ID as a string, taken from an earlier category list. Omit to start from the root of the catalog. |
+| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. Normally omit it. |
 
 ## Success fields
 

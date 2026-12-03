@@ -122,11 +122,37 @@ var publicParamRelated = map[string]relatedMeta{
 	"cart_id":     {tool: "magento_external_public_create_cart", field: "cart_id"},
 }
 
+// toolParamRelated overrides the shared mapping for one parameter of one tool,
+// where the generic producer would send the agent to the wrong value: a cart
+// line needs the child SKU of the chosen color and size, not the parent SKU
+// that a search returns.
+var toolParamRelated = map[string]map[string]relatedMeta{
+	"magento_external_public_add_to_cart": {
+		"sku":     {tool: "magento_external_public_get_product", field: "products.items[0].variants[].product.sku"},
+		"cart_id": {tool: "magento_external_public_add_to_cart", field: "cart_id"},
+	},
+	"magento_external_public_update_cart_item": {
+		"sku":     {tool: "magento_external_public_get_cart", field: "card.items[].sku"},
+		"cart_id": {tool: "magento_external_public_add_to_cart", field: "cart_id"},
+	},
+	"magento_external_public_remove_cart_item": {
+		"sku":     {tool: "magento_external_public_get_cart", field: "card.items[].sku"},
+		"cart_id": {tool: "magento_external_public_add_to_cart", field: "cart_id"},
+	},
+	"magento_external_public_get_cart": {
+		"cart_id": {tool: "magento_external_public_add_to_cart", field: "cart_id"},
+	},
+	"magento_external_update_stock_item": {
+		"item_id": {tool: "magento_external_get_stock_item", field: "item_id"},
+	},
+}
+
 func annotateRelated(toolName string, props map[string]interface{}) {
 	related := paramRelated
 	if strings.HasPrefix(toolName, "magento_external_public_") {
 		related = publicParamRelated
 	}
+	overrides := toolParamRelated[toolName]
 	for k, v := range props {
 		propMap, ok := v.(map[string]interface{})
 		if !ok {
@@ -135,7 +161,11 @@ func annotateRelated(toolName string, props map[string]interface{}) {
 		if k == "sku" && toolName == "magento_external_create_product" {
 			continue
 		}
-		if rel, found := related[k]; found {
+		rel, found := overrides[k]
+		if !found {
+			rel, found = related[k]
+		}
+		if found {
 			if rel.tool == toolName {
 				continue
 			}

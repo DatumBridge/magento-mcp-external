@@ -30,7 +30,7 @@ The user asks to adjust, increment, or set product stock levels and in-stock sta
 | Name | Required | Type | Sample | Related tool | Meaning |
 |---|---|---|---|---|---|
 | `sku` | yes | string | "24-MB01" | `magento_external_list_products` → `items[0].sku` | Product SKU |
-| `item_id` | yes | string | "2048" | — | Stock item entity ID (retrieved from magento_external_get_stock_item) |
+| `item_id` | yes | string | "2048" | `magento_external_get_stock_item` → `item_id` | Stock item entity ID of the SAME `sku`, as a string. Not the product `id`. |
 | `qty` | no | number | 125 | — | New stock quantity |
 | `is_in_stock` | no | boolean | true | — | Whether item is in stock |
 

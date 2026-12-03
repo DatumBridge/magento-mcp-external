@@ -27,9 +27,9 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 
 | Name | Required | Type | Sample | Related tool | Meaning |
 |---|---|---|---|---|---|
-| `customer_access_token` | yes | string | "dbc1...." | — | Signed customer token from the conversation context |
-| `page` | no | integer | 1 | — | Page number |
-| `page_size` | no | integer | 5 | — | Orders per page (max 10) |
+| `customer_access_token` | yes | string | `"dbc1...."` | — | The signed token from the conversation context line "[Khách đã đăng nhập … customer_access_token: …]" (starts with `dbc1.`), copied exactly. No such line → the shopper is a guest: use `magento_external_public_lookup_order` instead. |
+| `page` | no | integer | `1` | — | Page number starting at 1, as a JSON number. |
+| `page_size` | no | integer | `5` | — | Orders per page, whole number 1–10. Omit to get 5. |
 
 ## Success fields
 

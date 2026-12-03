@@ -24,7 +24,7 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 
 | Name | Required | Type | Sample | Related tool | Meaning |
 |---|---|---|---|---|---|
-| `order_access_token` | yes | string | "dbo1...." | magento_external_public_lookup_order | Proof of verification |
+| `order_access_token` | yes | string | `"dbo1...."` | `magento_external_public_lookup_order` → `order_access_token` | Pass the `order_access_token` string returned by the lookup for THIS order, exactly as returned (starts with `dbo1.`). Never show it to the shopper, never invent one. If it is missing or expired, run the lookup again. |
 
 ## Success fields
 

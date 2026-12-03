@@ -167,3 +167,36 @@ func TestMarkdown_SecurityAndErrors(t *testing.T) {
 		t.Fatal("path traversal with / must return empty string")
 	}
 }
+
+// Every embedded guide, not only the ones in allTools, must give the agent a
+// Related tool column next to the sample, so it knows where each value comes from.
+func TestMarkdown_EveryParametersTableHasRelatedTool(t *testing.T) {
+	entries, err := files.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for _, e := range entries {
+		name := strings.TrimSuffix(e.Name(), ".md")
+		if name == e.Name() {
+			continue
+		}
+		doc := Markdown(name)
+		parts := strings.SplitN(doc, "## Parameters", 2)
+		if len(parts) != 2 {
+			t.Errorf("doc for %q has no ## Parameters section", name)
+			continue
+		}
+		params := strings.SplitN(parts[1], "\n## ", 2)[0]
+		checked++
+		if strings.Contains(params, "no required parameters") || strings.Contains(params, "no parameters") {
+			continue
+		}
+		if !strings.Contains(params, "| Related tool |") {
+			t.Errorf("doc for %q: Parameters table needs a 'Related tool' column", name)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no embedded guides found")
+	}
+}

@@ -25,8 +25,8 @@ A logged-in shopper picks an order from the list or names one: "Xem đơn 000000
 
 | Name | Required | Type | Sample | Related tool | Meaning |
 |---|---|---|---|---|---|
-| `customer_access_token` | yes | string | "dbc1...." | — | Signed customer token from the conversation context |
-| `order_number` | yes | string | "000000123" | magento_external_public_my_orders | Order number |
+| `customer_access_token` | yes | string | `"dbc1...."` | — | The signed token from the conversation context line "[Khách đã đăng nhập … customer_access_token: …]" (starts with `dbc1.`), copied exactly. |
+| `order_number` | yes | string | `"000000123"` | `magento_external_public_my_orders` → `orders[].order_number` | Order number as the shopper said it, or copied from the order list. |
 
 ## Success fields
 

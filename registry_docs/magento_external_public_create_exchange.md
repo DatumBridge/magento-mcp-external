@@ -25,12 +25,12 @@ The shopper picked the new size and method: "Đổi sang size L, đổi khi nh�
 
 | Name | Required | Type | Sample | Related tool | Meaning |
 |---|---|---|---|---|---|
-| `order_access_token` | yes | string | "dbo1...." | magento_external_public_lookup_order | Proof of verification |
-| `item` | no | string | "BLZ-M-BE" | magento_external_public_get_exchange_options | Product to exchange (omit for single-product orders) |
-| `new_size` | yes | string | "L" | magento_external_public_get_exchange_options | New size label |
-| `method` | yes | string | "at_delivery" | magento_external_public_get_exchange_options | at_delivery or return_ship |
-| `confirm_unused` | yes | boolean | true | — | Shopper confirmed unused, tags on |
-| `note` | no | string | "Áo hơi rộng" | — | Shopper note |
+| `order_access_token` | yes | string | `"dbo1...."` | `magento_external_public_lookup_order` → `order_access_token` | Pass the `order_access_token` string returned by the lookup for THIS order, exactly as returned (starts with `dbo1.`). Never show it to the shopper, never invent one. If it is missing or expired, run the lookup again. |
+| `item` | no | string | `"BLZ-M-BE"` | `magento_external_public_get_exchange_options` → `items[].sku` | SKU, order item ID or part of the name of the product to exchange. Omit for single-product orders; otherwise use the same value used in the options call. |
+| `new_size` | yes | string | `"L"` | `magento_external_public_get_exchange_options` → `card.sizes[].label` | Size label exactly as the options list it (`"L"`), only one with `in_stock: true` and `current: false`. |
+| `method` | yes | string | `"at_delivery"` | `magento_external_public_get_exchange_options` → `card.methods[].value` | Exactly `"at_delivery"` (exchange when the parcel arrives, only before delivery) or `"return_ship"` (send the item back), and only a value whose `available` is true. |
+| `confirm_unused` | yes | boolean | `true` | — | JSON boolean `true`, sent only after the shopper said the item is unused with tags on. Never send `true` on your own. |
+| `note` | no | string | `"Áo hơi rộng"` | — | Shopper's own words about the reason. Omit when none. |
 
 ## Success fields
 

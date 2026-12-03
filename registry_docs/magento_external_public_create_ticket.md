@@ -26,10 +26,10 @@ The shopper chose the category and described the problem (from the ```` ```ticke
 
 | Name | Required | Type | Sample | Related tool | Meaning |
 |---|---|---|---|---|---|
-| `order_access_token` | yes | string | "dbo1...." | magento_external_public_lookup_order | Proof of verification |
-| `category` | yes | string | "defective" | magento_external_public_get_ticket_options | Complaint type |
-| `item` | sometimes | string | "BLZ-M-BE" | magento_external_public_get_ticket_options | Product concerned |
-| `description` | yes | string | "Áo bị bung chỉ ở tay trái" | — | Problem description (≥ 5 chars) |
+| `order_access_token` | yes | string | `"dbo1...."` | `magento_external_public_lookup_order` → `order_access_token` | Pass the `order_access_token` string returned by the lookup for THIS order, exactly as returned (starts with `dbo1.`). Never show it to the shopper, never invent one. If it is missing or expired, run the lookup again. |
+| `category` | yes | string | `"defective"` | `magento_external_public_get_ticket_options` → `card.categories[].value` | Exactly one of `"defective"`, `"missing_item"`, `"late_delivery"`, `"wrong_item"`, `"refund"`, `"other"` (lowercase, underscores). Map the shopper's words: lỗi/hư → `defective`, thiếu hàng → `missing_item`, giao chậm → `late_delivery`, sai sản phẩm → `wrong_item`, hoàn tiền → `refund`. |
+| `item` | for `defective`, `missing_item`, `wrong_item` | string | `"BLZ-M-BE"` | `magento_external_public_get_ticket_options` → `card.items[].sku` | SKU, order item ID or part of the product name. Needed for those three categories when the order has several products; ask the shopper which one. |
+| `description` | yes | string | `"Áo bị bung chỉ ở tay trái"` | — | The problem in the shopper's own words, at least 5 characters. |
 
 ## Success fields
 

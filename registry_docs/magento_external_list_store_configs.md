@@ -29,7 +29,7 @@ The user asks to view store configurations or settings.
 
 | Name | Required | Type | Sample | Related tool | Meaning |
 |---|---|---|---|---|---|
-| `store_codes` | no | string | "default" | — | Optional comma-separated store codes to filter |
+| `store_codes` | no | string | "default,en" | `magento_external_list_store_views` → `[].code` | Comma-separated store view codes in one string (no spaces, not an array). Omit to list every store view. |
 
 **Related tool** (optional): when the user did not supply this id, Deep runs the named producer on the same MCP server and binds the output field (`tool` → `field`, machine-read as `x-datumbridge-related-tool` + `x-datumbridge-output-field` on the JSON Schema property). Use a concrete bind path (`id`, `boards[0].id`). Leave `—` for free-text, enums, and values only the user can give. Samples stay shapes; never send `"example-id"` live.
 

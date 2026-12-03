@@ -26,8 +26,8 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 
 | Name | Required | Type | Sample | Related tool | Meaning |
 |---|---|---|---|---|---|
-| `order_access_token` | yes | string | "dbo1...." | magento_external_public_lookup_order | Proof of verification |
-| `item` | no | string | "BLZ-M-BE" | magento_external_public_lookup_order | SKU, order item ID or part of the product name |
+| `order_access_token` | yes | string | `"dbo1...."` | `magento_external_public_lookup_order` → `order_access_token` | Pass the `order_access_token` string returned by the lookup for THIS order, exactly as returned (starts with `dbo1.`). Never show it to the shopper, never invent one. If it is missing or expired, run the lookup again. |
+| `item` | no | string | `"BLZ-M-BE"` | `magento_external_public_lookup_order` → `order.items[].sku` | Which product to exchange: its SKU, the order item ID or part of its name. Omit when the order has one product. When the order has several and you omit it, the result has `need_item: true` and `items[]`; ask the shopper and call again with that item's `sku`. |
 
 ## Success fields
 

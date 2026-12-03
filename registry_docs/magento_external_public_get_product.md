@@ -21,10 +21,10 @@ A customer asks to view product details, check size availability, view product p
 
 ## Parameters
 
-| Name | Required | Type | Sample | Meaning |
-|---|---|---|---|---|
-| `sku` | yes | string | "WF-SK-013" | Product SKU to view |
-| `store_url` | no | string | "https://store.com" | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. |
+| Name | Required | Type | Sample | Related tool | Meaning |
+|---|---|---|---|---|---|
+| `sku` | yes | string | `"WF-SK-013"` | `magento_external_public_search_products` → `products.items[0].sku` | SKU copied exactly (case and dashes) from a search result, a card, or the shopper's message, e.g. "Xem chi tiết … (SKU: WF-TP-004)" → `{"sku": "WF-TP-004"}`. Pass the parent SKU to get all colors, sizes and the child SKU of every combination in `variants`. |
+| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. Normally omit it. |
 
 ## Success fields
 

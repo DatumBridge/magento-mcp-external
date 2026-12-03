@@ -26,16 +26,16 @@ A customer asks to find or explore products ("Tìm áo blazer", "Có váy nào d
 
 ## Parameters
 
-| Name | Required | Type | Sample | Meaning |
-|---|---|---|---|---|
-| `search` | yes | string | "blazer" | Search keyword matching product name or description |
-| `style` | no | string | "duyên dáng" | Descriptive words (style, occasion, color, material) matched against name and description; matching items come first with `matches_style: true` |
-| `category_id` | no | string | "20" | Filter by category ID |
-| `price_from` | no | number | 200000 | Minimum price filter |
-| `price_to` | no | number | 1500000 | Maximum price filter |
-| `page_size` | no | integer | 20 | Number of products per page (default 20, max 50) |
-| `current_page` | no | integer | 1 | Page number |
-| `store_url` | no | string | "https://store.com" | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. |
+| Name | Required | Type | Sample | Related tool | Meaning |
+|---|---|---|---|---|---|
+| `search` | yes | string | `"blazer"` | — | Product-type keyword from the shopper's message, one noun phrase: `{"search": "chân váy"}`. Put adjectives, colors and occasions in `style`, not here. Pass `""` only together with `category_id` or a price filter. |
+| `style` | no | string | `"duyên dáng"` | — | Descriptive words (style, occasion, color, material): `{"search": "set chân váy", "style": "duyên dáng"}`. Matching items come first with `matches_style: true`. |
+| `category_id` | no | string | `"20"` | `magento_external_public_list_categories` → `categoryList[].id` | Category ID as a string, copied from the category list. Never type a category name here. |
+| `price_from` | no | number | `200000` | — | Minimum price as a plain number in the store currency (VND): `200000`, not `"200.000đ"`. |
+| `price_to` | no | number | `1500000` | — | Maximum price as a plain number in the store currency (VND). |
+| `page_size` | no | integer | `20` | — | Products per page, whole number 1–50. Omit to get 20; a value outside 1–50 falls back to 20. |
+| `current_page` | no | integer | `1` | — | Page number starting at 1. To see more results, call again with the next number. |
+| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. Normally omit it. |
 
 ## Success fields
 

@@ -24,12 +24,12 @@ A customer asks: "Thêm mẫu này vào giỏ hàng", "Cho mình 2 cái size M".
 
 ## Parameters
 
-| Name | Required | Type | Sample | Meaning |
-|---|---|---|---|---|
-| `sku` | yes | string | "WF-SK-013" | Product SKU to add |
-| `cart_id` | no | string | "guest-cart-hash" | Existing guest cart ID; omitted → a new cart is created |
-| `qty` | no | integer | 1 | Quantity to add, a whole number ≥ 1 (default 1 when omitted). 0, negative, fractional or non-numeric values are rejected with VALIDATION_ERROR and the cart is not touched. |
-| `store_url` | no | string | "https://store.com" | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. |
+| Name | Required | Type | Sample | Related tool | Meaning |
+|---|---|---|---|---|---|
+| `sku` | yes | string | `"WF-ST-008-BLK-S"` | `magento_external_public_get_product` → `products.items[0].variants[].product.sku` | SKU of the exact item to buy. For a product with colors/sizes (configurable) this is the child SKU of the chosen color + size: find the entry in `variants` whose `attributes` match the shopper's color and size, then copy its `product.sku`. The parent SKU (e.g. `"WF-ST-008"`) is rejected with "You need to choose options for your item". For a product without options, pass its own SKU. Never build a SKU by hand or write a placeholder such as `{{...}}`. |
+| `cart_id` | no | string | `"hI7SjzOgLImfHKKjdEqCsbWpYP9kTRWk"` | `magento_external_public_add_to_cart` → `cart_id` (or `magento_external_public_create_cart` → `cart_id`) | Cart ID copied from an earlier result of this conversation. Omit it only when there is no cart yet; then a new cart is created and its `cart_id` is returned, which you must reuse for every later call. |
+| `qty` | no | integer | `1` | — | Whole number ≥ 1 sent as a JSON number (`2`, not `"2"` or `2.5`). Omit when the shopper gave no number (default 1). 0, negative, fractional or non-numeric values are rejected with VALIDATION_ERROR and the cart is not touched. |
+| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. Normally omit it. |
 
 ## Success fields
 

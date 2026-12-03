@@ -75,8 +75,8 @@ func registerPublicCatalogTools(add toolAdder) {
 		"magento_external_public_add_to_cart",
 		"Add a product to a guest cart without authentication via Magento GraphQL. Always pass the product `sku`. Pass `cart_id` to add to an existing cart; when omitted a new guest cart is created and its cart_id is returned.",
 		publicProps(map[string]interface{}{
-			"sku":     map[string]interface{}{"type": "string", "description": "REQUIRED. Product SKU to add, copied exactly from the product, e.g. \"WF-SK-013\""},
-			"cart_id": map[string]interface{}{"type": "string", "description": "Existing guest cart ID. Omit to create a new cart automatically."},
+			"sku":     map[string]interface{}{"type": "string", "description": "REQUIRED. SKU of the exact item to add. For a product with colors/sizes, pass the child SKU of the chosen color and size, taken from magento_external_public_get_product `variants[].product.sku` (e.g. \"WF-ST-008-BLK-S\"); the parent SKU (e.g. \"WF-ST-008\") is rejected with \"You need to choose options for your item\". For a product without options, pass its own SKU. Never build a SKU by hand or send a placeholder."},
+			"cart_id": map[string]interface{}{"type": "string", "description": "Existing guest cart ID copied from an earlier add_to_cart or create_cart result, e.g. \"hI7SjzOgLImfHKKjdEqCsbWpYP9kTRWk\". Omit only when there is no cart yet: a new one is created and its cart_id is returned."},
 			"qty":     map[string]interface{}{"type": "integer", "description": "Quantity to add: a whole number of at least 1. Omit it when the shopper gave no number (default 1). Never send 0 or a negative number; to lower a quantity or remove a product use the update/remove cart item tools."},
 		}),
 		[]string{"sku"},

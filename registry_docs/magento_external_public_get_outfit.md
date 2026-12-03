@@ -21,11 +21,11 @@ A customer asks: "Áo này phối với quần hay túi xách nào?", "Gợi ý 
 
 ## Parameters
 
-| Name | Required | Type | Sample | Meaning |
-|---|---|---|---|---|
-| `sku` | yes | string | "BLZ-01" | Product SKU |
-| `type` | no | string | "crosssell" | Type: crosssell, upsell, related, all |
-| `store_url` | no | string | "https://store.com" | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. |
+| Name | Required | Type | Sample | Related tool | Meaning |
+|---|---|---|---|---|---|
+| `sku` | yes | string | `"BLZ-01"` | `magento_external_public_search_products` → `products.items[0].sku` | SKU of the product the shopper is looking at, copied exactly from a product result. |
+| `type` | no | string | `"crosssell"` | — | One of `crosssell` (outfit pairing), `upsell` (similar items), `related` (accessories) or `all`. Omit to get `all`. Lowercase, exactly as written. |
+| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. Normally omit it. |
 
 ## Success fields
 

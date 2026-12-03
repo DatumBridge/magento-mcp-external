@@ -805,3 +805,31 @@ func TestPublicSearchExplicitStyleRanks(t *testing.T) {
 		t.Fatalf("style should move SK-2 first, got %v", skus)
 	}
 }
+
+// A configurable product cannot go in a cart by its parent SKU; the agent must
+// take the child SKU from get_product, so the schema points there.
+func TestPublicCartToolsPointSkuAtTheRightProducer(t *testing.T) {
+	clearToolFilterEnv(t)
+	descs, _ := tools.Register()
+	want := map[string]struct{ tool, field string }{
+		"magento_external_public_add_to_cart":      {"magento_external_public_get_product", "products.items[0].variants[].product.sku"},
+		"magento_external_public_update_cart_item": {"magento_external_public_get_cart", "card.items[].sku"},
+		"magento_external_public_remove_cart_item": {"magento_external_public_get_cart", "card.items[].sku"},
+	}
+	seen := 0
+	for _, d := range descs {
+		w, ok := want[d.Name]
+		if !ok {
+			continue
+		}
+		seen++
+		props := d.InputSchema["properties"].(map[string]interface{})
+		sku := props["sku"].(map[string]interface{})
+		if sku["x-datumbridge-related-tool"] != w.tool || sku["x-datumbridge-output-field"] != w.field {
+			t.Errorf("%s: sku related = %v / %v, want %s / %s", d.Name, sku["x-datumbridge-related-tool"], sku["x-datumbridge-output-field"], w.tool, w.field)
+		}
+	}
+	if seen != len(want) {
+		t.Fatalf("found %d of %d cart tools", seen, len(want))
+	}
+}

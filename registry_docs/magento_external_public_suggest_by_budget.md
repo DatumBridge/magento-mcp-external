@@ -26,12 +26,12 @@ A customer asks: "Em có 3 triệu thì phối được gì?", "Ngân sách 2 tr
 
 | Name | Required | Type | Sample | Related tool | Meaning |
 |---|---|---|---|---|---|
-| `budget` | yes | number | 3000000 | — | Total budget in VND |
-| `search` | no | string | "đầm" | — | Product-type keyword |
-| `style` | no | string | "dự tiệc" | — | Occasion or style words |
-| `category_id` | no | string | "61" | `magento_external_public_list_categories` → `categoryList[0].id` | Magento category to look in |
-| `max_items` | no | integer | — | — | Products to pick (default grows with the budget, about one per 1.5 million: 4 to 12; max 12) |
-| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. |
+| `budget` | yes | number | `3000000` | — | Total budget as a plain number in VND: "20 triệu" → `20000000`, "3tr5" → `3500000`. No text, no thousands separators, no currency symbol. |
+| `search` | no | string | `"đầm"` | — | Product-type keyword (noun) such as `"đầm"`, `"áo"`, `"chân váy"`. Omit to look across the catalog or the category. |
+| `style` | no | string | `"dự tiệc"` | — | Occasion or style words, same meaning as `style` in `magento_external_public_search_products`. |
+| `category_id` | no | string | `"61"` | `magento_external_public_list_categories` → `categoryList[].id` | Category ID as a string, copied from the category list. |
+| `max_items` | no | integer | `5` | — | How many different products to pick, whole number 1–12. Omit to let it grow with the budget (about one per 1.5 million, 4 to 12). |
+| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. Normally omit it. |
 
 ## Success fields
 

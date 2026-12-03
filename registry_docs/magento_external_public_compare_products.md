@@ -26,8 +26,8 @@ A customer asks: "So sánh hai mẫu này giúp em", "Mẫu nào rẻ hơn?", "C
 
 | Name | Required | Type | Sample | Related tool | Meaning |
 |---|---|---|---|---|---|
-| `skus` | yes | array of string | ["WF-DR-007","WF-DR-011"] | `magento_external_public_search_products` → `products.items[0].sku` | 2 to 4 product SKUs; a comma separated string is also accepted |
-| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. |
+| `skus` | yes | array of string | `["WF-DR-007","WF-DR-011"]` | `magento_external_public_search_products` → `products.items[].sku` | 2 to 4 DIFFERENT SKUs as a JSON array of strings, each copied exactly from earlier product results. A comma separated string (`"WF-DR-007,WF-DR-011"`) is also accepted. Never invent a SKU: unknown ones come back in `not_found`. |
+| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. Normally omit it. |
 
 ## Success fields
 
