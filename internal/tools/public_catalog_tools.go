@@ -76,7 +76,7 @@ func registerPublicCatalogTools(add toolAdder) {
 		"magento_external_public_add_to_cart",
 		"Add a product to a guest cart without authentication via Magento GraphQL. Always pass the product `sku`. Pass `cart_id` to add to an existing cart; when omitted a new guest cart is created and its cart_id is returned.",
 		publicProps(map[string]interface{}{
-			"sku":     map[string]interface{}{"type": "string", "description": "REQUIRED. SKU of the exact item to add. For a product with colors/sizes, pass the child SKU of the chosen color and size, taken from magento_external_public_get_product `variants[].product.sku` (e.g. \"WF-ST-008-BLK-S\"); the parent SKU (e.g. \"WF-ST-008\") is rejected with \"You need to choose options for your item\". For a product without options, pass its own SKU. Never build a SKU by hand or send a placeholder."},
+			"sku":     map[string]interface{}{"type": "string", "description": "REQUIRED. SKU of the exact item to add. For a product with colors/sizes, pass the child SKU of the chosen color and size, taken from magento_external_public_get_product `variants[].product.sku` (e.g. \"WF-ST-008-BLK-S\"); the parent SKU (e.g. \"WF-ST-008\") is rejected with \"You need to choose options for your item\". For a product without options, pass its own SKU. Never build a SKU by hand or send a placeholder such as {{...}} or ${...}: the value must be copied from the `variant_skus` result of get_product that you already received; a placeholder is refused with a tool error and no cart is created."},
 			"cart_id": map[string]interface{}{"type": "string", "description": "Existing guest cart ID copied from an earlier add_to_cart or create_cart result, e.g. \"hI7SjzOgLImfHKKjdEqCsbWpYP9kTRWk\". Omit only when there is no cart yet: a new one is created and its cart_id is returned."},
 			"qty":     map[string]interface{}{"type": "integer", "description": "Quantity to add: a whole number of at least 1. Omit it when the shopper gave no number (default 1). Never send 0 or a negative number; to lower a quantity or remove a product use the update/remove cart item tools."},
 		}),
@@ -889,6 +889,9 @@ func handleMagentoPublicAddToCart(args json.RawMessage) map[string]interface{} {
 	if sku == "" {
 		return mcp.ToolResultError("sku is required: retry with {\"sku\": \"<product SKU>\"}")
 	}
+	if !plausibleSKU(sku) {
+		return mcp.ToolResultError(fmt.Sprintf("sku %q is not a real SKU (a placeholder or free text was sent): call magento_external_public_get_product for the product, pick the entry of `variant_skus` that matches the shopper's color and size, and retry with that exact value", sku))
+	}
 	qty, err := wholeQtyArg(m, "qty", 1)
 	if err != nil {
 		return mcp.ToolResultError(err.Error())
@@ -1331,6 +1334,18 @@ func enrichGraphQLProductsResponse(resp map[string]interface{}, baseURL string) 
 			enrichGraphQLProductItem(itemMap, baseURL)
 		}
 	}
+}
+
+// plausibleSKU reports whether s looks like a catalog SKU. A planner that chains
+// tools can send an unresolved reference such as
+// "{{get_product.variant_sku_for_color_X_size_S}}" or "${sku}"; such a value is
+// refused before any cart is created. A SKU has no whitespace, braces, angle
+// brackets, "$" or quotes.
+func plausibleSKU(s string) bool {
+	if s == "" || len(s) > 128 {
+		return false
+	}
+	return !strings.ContainsAny(s, " \t\r\n{}<>$\"'`")
 }
 
 // wholeQtyArg reads a quantity that must be a whole number of at least 1.

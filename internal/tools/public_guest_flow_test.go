@@ -743,6 +743,35 @@ func TestPublicAddToCartCartHandling(t *testing.T) {
 	})
 }
 
+func TestPublicAddToCartRejectsPlaceholderSKU(t *testing.T) {
+	for name, sku := range map[string]string{
+		"template_reference": "{{get_product_astrid.variant_sku_for_color_Nâu_mocha_size_S}}",
+		"dollar_reference":   "${get_product.sku}",
+		"angle_placeholder":  "<variant sku>",
+		"free_text":          "Quần tây Astrid nâu mocha size S",
+		"quoted":             "\"WF-TR-001-MOC-S\"",
+	} {
+		t.Run(name, func(t *testing.T) {
+			stub := cartStore(t, addOKPayload)
+			res := handleMagentoPublicAddToCart(gqlArgs(t, stub.srv.URL, map[string]interface{}{"sku": sku}))
+			if !gqlIsError(res) || !strings.Contains(gqlResultText(res), "variant_skus") {
+				t.Fatalf("expected placeholder error, got %s", gqlResultText(res))
+			}
+			if len(stub.all()) != 0 {
+				t.Fatal("Magento must not be called (not even to create a cart)")
+			}
+		})
+	}
+
+	t.Run("real_variant_sku_is_accepted", func(t *testing.T) {
+		stub := cartStore(t, addOKPayload)
+		gqlDecode(t, handleMagentoPublicAddToCart(gqlArgs(t, stub.srv.URL, map[string]interface{}{"sku": "WF-TR-001-MOC-S", "cart_id": "cart-1"})))
+		if got := lastAddItem(t, stub)["sku"]; got != "WF-TR-001-MOC-S" {
+			t.Fatalf("sku sent = %v", got)
+		}
+	})
+}
+
 func TestPublicAddToCartValidation(t *testing.T) {
 	for name, args := range map[string]map[string]interface{}{
 		"rejects_missing_sku": {},
