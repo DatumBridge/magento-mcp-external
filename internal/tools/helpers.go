@@ -230,6 +230,15 @@ func jsonResult(v interface{}) map[string]interface{} {
 	return mcp.ToolResultText(string(b))
 }
 
+// compactJSONResult is jsonResult without indentation, for large responses.
+func compactJSONResult(v interface{}) map[string]interface{} {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return mcp.ToolResultError(err.Error())
+	}
+	return mcp.ToolResultText(string(b))
+}
+
 func rawResult(b []byte) map[string]interface{} {
 	var pretty bytes.Buffer
 	if err := json.Indent(&pretty, b, "", "  "); err == nil {

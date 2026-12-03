@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -616,7 +617,8 @@ func handleMagentoPublicGetProduct(args json.RawMessage) map[string]interface{} 
 	var resp map[string]interface{}
 	if err := json.Unmarshal(data, &resp); err == nil {
 		enrichGraphQLProductsResponse(resp, client.BaseURL())
-		return jsonResult(resp)
+		slimPublicProductsResponse(resp)
+		return compactJSONResult(resp)
 	}
 	return rawResult(data)
 }
@@ -1539,4 +1541,104 @@ func handleMagentoPublicRemoveCartItem(args json.RawMessage) map[string]interfac
 		return rawResult(data)
 	}
 	return jsonResult(cartChangeResult(cartID, resp.RemoveItemFromCart.Cart, nil))
+}
+
+// leadingKeysItem marshals a product with the listed keys first, so the
+// variants are not pushed past the start of what an agent reads.
+type leadingKeysItem struct {
+	first []string
+	m     map[string]interface{}
+}
+
+func (o leadingKeysItem) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	buf.WriteByte('{')
+	written := map[string]bool{}
+	write := func(k string) error {
+		v, ok := o.m[k]
+		if !ok || written[k] {
+			return nil
+		}
+		if len(written) > 0 {
+			buf.WriteByte(',')
+		}
+		kb, err := json.Marshal(k)
+		if err != nil {
+			return err
+		}
+		vb, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		buf.Write(kb)
+		buf.WriteByte(':')
+		buf.Write(vb)
+		written[k] = true
+		return nil
+	}
+	for _, k := range o.first {
+		if err := write(k); err != nil {
+			return nil, err
+		}
+	}
+	rest := make([]string, 0, len(o.m))
+	for k := range o.m {
+		rest = append(rest, k)
+	}
+	sort.Strings(rest)
+	for _, k := range rest {
+		if err := write(k); err != nil {
+			return nil, err
+		}
+	}
+	buf.WriteByte('}')
+	return buf.Bytes(), nil
+}
+
+// slimPublicProductsResponse drops what public_get_product repeats after
+// enrichment (configurable_product_options equals configurable_options; a
+// variant's image, small_image and media_gallery equal its image_url and
+// color_images[].gallery), adds a flat variant_skus and puts the variants
+// near the start of each item.
+func slimPublicProductsResponse(resp map[string]interface{}) {
+	prods, ok := resp["products"].(map[string]interface{})
+	if !ok {
+		if data, ok := resp["data"].(map[string]interface{}); ok {
+			prods, _ = data["products"].(map[string]interface{})
+		}
+	}
+	if prods == nil {
+		return
+	}
+	items, ok := prods["items"].([]interface{})
+	if !ok {
+		return
+	}
+	for i, it := range items {
+		item, ok := it.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		delete(item, "configurable_product_options")
+		skus := []string{}
+		if variants, ok := item["variants"].([]interface{}); ok {
+			for _, v := range variants {
+				vm, _ := v.(map[string]interface{})
+				pm, _ := vm["product"].(map[string]interface{})
+				if pm == nil {
+					continue
+				}
+				delete(pm, "image")
+				delete(pm, "small_image")
+				delete(pm, "media_gallery")
+				if sku, _ := pm["sku"].(string); sku != "" {
+					skus = append(skus, sku)
+				}
+			}
+		}
+		if _, has := item["variants"]; has {
+			item["variant_skus"] = skus
+		}
+		items[i] = leadingKeysItem{first: []string{"sku", "name", "variant_skus", "variants"}, m: item}
+	}
 }

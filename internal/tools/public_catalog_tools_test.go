@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -252,5 +253,76 @@ func TestHandleMagentoPublicGetCart_requiresCartID(t *testing.T) {
 	res := handleMagentoPublicGetCart(json.RawMessage(`{}`))
 	if isErr, _ := res["isError"].(bool); !isErr {
 		t.Fatalf("expected error without cart_id, got %+v", res)
+	}
+}
+
+func TestHandleMagentoPublicGetProduct_SlimmedResponse(t *testing.T) {
+	const fixture = `{"data":{"products":{"items":[{
+		"id": 10, "sku": "WF-DR-010", "name": "Đầm peplum Iris", "url_key": "dam-peplum-iris",
+		"stock_status": "IN_STOCK", "description": {"html": "<p>mô tả</p>"},
+		"price_range": {"minimum_price": {"final_price": {"value": 1592000, "currency": "VND"}}},
+		"configurable_options": [
+			{"attribute_code": "color", "label": "Màu sắc", "values": [{"label": "Xanh olive", "value_index": 138, "swatch_data": {"value": "#808000"}}]},
+			{"attribute_code": "size", "label": "Size", "values": [{"label": "S", "value_index": 7}]}
+		],
+		"variants": [{
+			"attributes": [{"code": "color", "label": "Xanh olive", "value_index": 138}, {"code": "size", "label": "S", "value_index": 7}],
+			"product": {
+				"id": 11, "sku": "WF-DR-010-OLV-S", "name": "Đầm peplum Iris - S", "stock_status": "IN_STOCK",
+				"url_key": "dam-peplum-iris-olv-s",
+				"price_range": {"minimum_price": {"final_price": {"value": 1592000, "currency": "VND"}}},
+				"image": {"url": "https://example.com/m/a.jpg"},
+				"small_image": {"url": "https://example.com/m/a.jpg"},
+				"media_gallery": [{"url": "https://example.com/m/a.jpg"}, {"url": "https://example.com/m/b.jpg"}]
+			}
+		}]
+	}]}}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(fixture))
+	}))
+	defer srv.Close()
+
+	payload, _ := json.Marshal(map[string]interface{}{"store_url": srv.URL, "sku": "WF-DR-010"})
+	res := handleMagentoPublicGetProduct(payload)
+	text := res["content"].([]map[string]string)[0]["text"]
+
+	if strings.Contains(text, "\n") {
+		t.Errorf("response must be compact JSON")
+	}
+	if i := strings.Index(text, `"variants"`); i < 0 || i > 400 {
+		t.Errorf("variants must come near the start, found at %d", i)
+	}
+	if !strings.HasPrefix(text, `{"products":{"items":[{"sku":"WF-DR-010","name":"Đầm peplum Iris","variant_skus":["WF-DR-010-OLV-S"],"variants":`) {
+		t.Errorf("unexpected leading keys: %.200s", text)
+	}
+
+	var data map[string]interface{}
+	if err := json.Unmarshal([]byte(text), &data); err != nil {
+		t.Fatal(err)
+	}
+	item := data["products"].(map[string]interface{})["items"].([]interface{})[0].(map[string]interface{})
+	if _, ok := item["configurable_product_options"]; ok {
+		t.Errorf("configurable_product_options must be dropped")
+	}
+	for _, k := range []string{"configurable_options", "colors", "color_images", "available_colors", "available_sizes", "price_range", "stock_status", "description", "url", "id"} {
+		if _, ok := item[k]; !ok {
+			t.Errorf("%s was lost", k)
+		}
+	}
+	prod := item["variants"].([]interface{})[0].(map[string]interface{})["product"].(map[string]interface{})
+	for _, k := range []string{"image", "small_image", "media_gallery"} {
+		if _, ok := prod[k]; ok {
+			t.Errorf("variant product %s must be dropped", k)
+		}
+	}
+	for _, k := range []string{"id", "sku", "name", "price_range", "stock_status", "image_url", "url"} {
+		if _, ok := prod[k]; !ok {
+			t.Errorf("variant product %s was lost", k)
+		}
+	}
+	ci := item["color_images"].([]interface{})[0].(map[string]interface{})
+	if g, _ := ci["gallery"].([]interface{}); len(g) != 2 {
+		t.Errorf("color gallery lost: %v", ci)
 	}
 }

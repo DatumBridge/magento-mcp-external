@@ -30,7 +30,10 @@ A customer asks to view product details, check size availability, view product p
 
 | Name | Sample | Meaning |
 |---|---|---|
-| `products` | {"items": [{"sku": "WF-SK-013", "name": "...", "stock_status": "IN_STOCK"}]} | Full product details |
+| `products` | {"items": [{"sku": "WF-SK-013", "name": "...", "stock_status": "IN_STOCK"}]} | Full product details. The JSON is compact (no indentation) and each item starts with `sku`, `name`, `variant_skus`, `variants`, then the other fields in alphabetical order. |
+| `products.items[0].variant_skus` | ["WF-DR-010-OLV-S", "WF-DR-010-OLV-M"] | Child SKU of every color/size combination, only for a configurable product. To buy one, pick the entry of `variants` whose `attributes` match the shopper's color and size and use its `product.sku`. |
+| `products.items[0].variants` | [{"attributes": [...], "product": {"sku": "WF-DR-010-OLV-S", "stock_status": "IN_STOCK", "image_url": "..."}}] | One entry per color/size combination with its own `product` (`id`, `sku`, `name`, `price_range`, `stock_status`, `image_url`, `url`). A variant's `image`, `small_image` and `media_gallery` are not repeated: use its `image_url`, or `color_images[].gallery` for the pictures of its color. |
+| `products.items[0].configurable_options` | [{"attribute_code": "color", "values": [...]}] | Colors and sizes on offer, also summarised in `available_colors`, `available_sizes`, `colors` and `color_images`. Listed once (there is no `configurable_product_options` copy). |
 
 ## Error codes
 
@@ -48,7 +51,7 @@ This tool returns no `error_code` field for these failures. A failed call is an 
 
 ### Typical call
 
-For a configurable product `items[0].variants[]` lists each color/size with its own `product.sku`.
+For a configurable product `items[0].variants[]` lists each color/size with its own `product.sku`, and `items[0].variant_skus` lists those SKUs flat.
 
 Input:
 
