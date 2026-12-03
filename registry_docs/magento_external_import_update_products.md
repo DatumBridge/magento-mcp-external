@@ -21,7 +21,8 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 - This tool performs partial updates: only populated columns in the file are modified in Magento; omitted or empty cells leave current product fields untouched.
 - If a product SKU does not exist in Magento, it is reported under `failed_items` and does not prevent other products from updating.
 - Product images referenced in `image_url` and `additional_images` columns are fetched and uploaded asynchronously.
-- On `isError: true` or error result, inspect `content[0].text`.
+- On `isError: true`, read `content[0].text`. It is plain text, not an `error_code`. Do not retry a message about the file or `file_path`: fix the input first.
+- Row-level failures do not make the call an error: they are listed in `failed_items` (`row`, `sku`, `error`) and `success` is false when any row failed. Report them to the user.
 - Scope requirement: Ensure the Magento 2 Integration ACL role has sufficient permissions (`Magento_Catalog::products`).
 
 ## When to call
@@ -42,6 +43,7 @@ The user asks to update prices, stock quantities, descriptions, or images for ex
 
 | Name | Sample | Meaning |
 |---|---|---|
+| `success` | true | `false` when any row failed (see `failed_items`). |
 | `total_rows` | 1000 | Total number of data rows parsed from the file |
 | `offset` | 0 | Starting row index processed in this batch |
 | `limit` | 50 | Batch size limit used |
@@ -55,27 +57,30 @@ The user asks to update prices, stock quantities, descriptions, or images for ex
 
 ## Error codes
 
-When an error occurs, the Go MCP server returns the standard MCP Tool Error envelope:
+This server returns no `error_code` field for these failures. A failed call is an MCP tool error: `isError: true` and one plain-text message in `content[0].text`.
 
 ```json
 {
   "content": [
     {
       "type": "text",
-      "text": "unsupported file format: only Excel (.xlsx) files are supported"
+      "text": "missing required argument 'file_path'"
     }
   ],
   "isError": true
 }
 ```
 
-Deep Agent error classification and action reference table:
+| Message | When | What to do |
+|---|---|---|
+| `missing required argument 'file_path'` | `file_path` is missing or empty. | Ask the user for the path of the .xlsx file. Do not guess a path. |
+| `Failed to load file: ...` | The file cannot be read from `file_path`. | Check the path with the user, then call again. |
+| `Failed to parse file: unsupported file format: only Excel (.xlsx) files are supported` | The file is not an .xlsx workbook. | Ask for an .xlsx file. Use `magento_external_get_product_import_template` for the layout. |
+| `Failed to parse file: ...` | The workbook is damaged or its columns are unreadable. | Report the text to the user. |
+| `No data rows found in the provided file` | The workbook has a header but no rows. | Ask the user to add rows. |
+| `magento credential error: missing required fields [...]` | The gateway injected no usable `credentials_json`. | Stop. Ask the operator to connect the Magento 2 store under Account → Integrations. |
 
-| `error_code` | retryable | When | What Deep Agent should do |
-|---|---|---|---|
-| `VALIDATION_ERROR` | false | file_path is missing or empty, or file format is not .xlsx. | Ensure file has .xlsx extension and valid Excel structure. |
-| `NOT_FOUND` | false | Local file path does not exist on disk. | Verify file path before executing. |
-| `AUTH_ERROR` | true | Magento HTTP 401: OAuth 1.0a token rejected. | Retry once after credential refresh. |
+A row that Magento refuses (for example `magento HTTP 400: ...`) is not a tool error: it appears in `failed_items[].error`.
 
 ## Cases
 

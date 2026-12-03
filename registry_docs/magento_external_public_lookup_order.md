@@ -44,6 +44,7 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 | `order.estimated_delivery` | "18/10/2026" | Shipment date + configured days, or order date + configured days before shipping |
 | `order.can_change_address` | false | True only before packing starts |
 | `order_access_token` | "dbo1...." | Proof of verification for follow-up actions, valid ~30 minutes |
+| `token_expires_at` | "2026-10-16T10:30:00+00:00" | When `order_access_token` stops working |
 
 ## Error codes
 
@@ -53,6 +54,8 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 | `not_found_or_mismatch` | No order matches both values | Ask them to re-check the order number and the email/phone on the order |
 | `rate_limited` | 5 wrong attempts for this order or this email/phone within 30 minutes | Ask them to try again later or contact support |
 | tool error "not available on this store" | Module missing or disabled | Apologise; order lookup is unavailable |
+
+The `error_code` values above come back inside a normal result (`success: false`, or `verified: false` for lookup), so read `message`. Everything else is a tool error (`isError: true`, plain text, no `error_code`): `order_number and verification (email or phone used on the order) are required; ask the shopper for the missing one`; `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)`; `order support is not available on this store: install and enable the DatumBridge_Chatbot module ...`. Do not retry a message that asks for a missing argument: get the value first.
 
 ## Cases
 

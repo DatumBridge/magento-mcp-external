@@ -38,16 +38,23 @@ A customer asks: "Bỏ áo này khỏi giỏ", "Xoá chân váy đi".
 
 ## Error codes
 
-| Code | When | What to do |
+This tool returns no `error_code` field for these failures. A failed call is an MCP tool error: `isError: true` and one plain-text message in `content[0].text`.
+
+| Message | When | What to do |
 |---|---|---|
-| `VALIDATION_ERROR` | `cart_id`, `sku` or `qty` is missing or invalid | Fix the argument from the conversation or ask the shopper, then retry once |
-| `NOT_FOUND` | The SKU is not in the cart, or the cart does not exist | Show the cart with `magento_external_public_get_cart` and ask which item |
-| `UPSTREAM_ERROR` | The store GraphQL endpoint failed | Apologise briefly and offer to try again |
+| `cart_id is required: retry with {"cart_id": "..."} from magento_external_public_add_to_cart` | `cart_id` is missing. | Use the `cart_id` of this conversation. With none, the shopper has no cart: do not call. |
+| `sku is required: retry with the SKU of the cart item, as magento_external_public_get_cart shows it` | `sku` is missing. | Read the cart with `magento_external_public_get_cart` and copy the SKU of the line. |
+| `cart not found: use the cart_id returned when the cart was created` | The store has no cart with this `cart_id`. | Do not retry with the same ID. |
+| `product <sku> is not in the cart: nothing was changed` | No cart line has this SKU. | Show the cart with `magento_external_public_get_cart` and ask which item. |
+| `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)` | No store is connected and `store_url` was not given. | Stop. Tell the operator the store is not connected. Do not invent a URL. |
+| `graphql http <status>: ...` | The store answered the GraphQL call with an HTTP error. | Apologise briefly and offer to try again. Retry at most once. |
+| `graphql error: ...` | The store GraphQL endpoint refused the query or the values. | Read the text. Fix the argument when it names one, otherwise apologise and offer to try again. |
+| `execute graphql request: ...` | The store could not be reached. | Apologise briefly and offer to try again. |
 
 ## Cases
 
 | Case | Result |
 |---|---|
 | SKU is in the cart | The whole line is removed |
-| SKU not in the cart | NOT_FOUND, cart unchanged |
+| SKU not in the cart | Tool error `product <sku> is not in the cart: nothing was changed` |
 | Last item removed | Empty cart, `card` with no items |

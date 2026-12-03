@@ -40,19 +40,23 @@ A customer asks: "So sánh hai mẫu này giúp em", "Mẫu nào rẻ hơn?", "C
 
 ## Error codes
 
-| Code | When | What to do |
+This tool returns no `error_code` field for these failures. A failed call is an MCP tool error: `isError: true` and one plain-text message in `content[0].text`.
+
+| Message | When | What to do |
 |---|---|---|
-| `VALIDATION_ERROR` | A required argument is missing or invalid | Fix the argument from the shopper's message or a product result and retry once |
-| `NOT_FOUND` | The SKU does not exist in the store | Tell the shopper; never invent a product |
-| `RATE_LIMIT` | The store answered 429 | Retry at most three times with exponential backoff |
-| `UPSTREAM_ERROR` | The store GraphQL endpoint failed | Apologise briefly and offer to try again |
+| `skus needs at least 2 different SKUs: retry with {"skus": ["<sku 1>", "<sku 2>"]} copied from product results` | Fewer than 2 different SKUs were passed. | Take 2 to 4 SKUs from earlier product results, then call again once. |
+| `skus accepts at most 4 SKUs, got <n>: keep the products the shopper is deciding between` | More than 4 SKUs were passed. | Ask the shopper which 2 to 4 products to compare. |
+| `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)` | No store is connected and `store_url` was not given. | Stop. Tell the operator the store is not connected. Do not invent a URL. |
+| `graphql http <status>: ...` | The store answered the GraphQL call with an HTTP error. | Apologise briefly and offer to try again. Retry at most once. |
+| `graphql error: ...` | The store GraphQL endpoint refused the query or the values. | Read the text. Fix the argument when it names one, otherwise apologise and offer to try again. |
+| `execute graphql request: ...` | The store could not be reached. | Apologise briefly and offer to try again. |
 
 ## Cases
 
 | Case | Result |
 |---|---|
 | 2 to 4 SKUs found | `card` with one entry per product |
-| Fewer than 2 SKUs given | VALIDATION_ERROR |
-| More than 4 SKUs given | VALIDATION_ERROR |
+| Fewer than 2 SKUs given | Tool error `skus needs at least 2 different SKUs: ...` |
+| More than 4 SKUs given | Tool error `skus accepts at most 4 SKUs, got <n>: ...` |
 | Some SKUs missing | `not_found` lists them, the rest are compared |
 | Fewer than 2 found | `message` set, no `card` |

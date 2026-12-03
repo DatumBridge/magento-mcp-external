@@ -33,3 +33,61 @@ This tool takes no required parameters. Pass `{}`.
 | Name | Sample | Meaning |
 |---|---|---|
 | `cart_id` | "guest-cart-hash" | ID of the new guest cart |
+
+## Error codes
+
+This tool returns no `error_code` field for these failures. A failed call is an MCP tool error: `isError: true` and one plain-text message in `content[0].text`.
+
+| Message | When | What to do |
+|---|---|---|
+| `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)` | No store is connected and `store_url` was not given. | Stop. Tell the operator the store is not connected. Do not invent a URL. |
+| `graphql http <status>: ...` | The store answered the GraphQL call with an HTTP error. | Apologise briefly and offer to try again. Retry at most once. |
+| `graphql error: ...` | The store GraphQL endpoint refused the query or the values. | Read the text. Fix the argument when it names one, otherwise apologise and offer to try again. |
+| `execute graphql request: ...` | The store could not be reached. | Apologise briefly and offer to try again. |
+
+This tool takes no required argument, so it has no `... is required` message.
+
+## Cases
+
+### Typical call
+
+The shopper asked for a new, empty cart.
+
+Input:
+
+```json
+{}
+```
+
+Output:
+
+```json
+{
+  "cart_id": "hI7SjzOgLImfHKKjdEqCsbWpYP9kTRWk",
+  "message": "Guest cart created successfully"
+}
+```
+
+### Store not connected
+
+No `store_url` and no connected store: the call fails.
+
+Input:
+
+```json
+{}
+```
+
+Output:
+
+```json
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)"
+    }
+  ],
+  "isError": true
+}
+```

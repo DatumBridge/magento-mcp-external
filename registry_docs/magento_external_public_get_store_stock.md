@@ -44,12 +44,15 @@ A customer asks: "Mẫu này còn ở cửa hàng nào?", "Size M màu đen còn
 
 ## Error codes
 
-| Code | When | What to do |
+This tool returns no `error_code` field for these failures. A failed call is an MCP tool error: `isError: true` and one plain-text message in `content[0].text`.
+
+| Message | When | What to do |
 |---|---|---|
-| `VALIDATION_ERROR` | A required argument is missing or invalid | Fix the argument from the shopper's message or a product result and retry once |
-| `NOT_FOUND` | The SKU does not exist in the store | Tell the shopper; never invent a product |
-| `RATE_LIMIT` | The store answered 429 | Retry at most three times with exponential backoff |
-| `UPSTREAM_ERROR` | The store GraphQL endpoint failed | Apologise briefly and offer to try again |
+| `sku is required: retry with {"sku": "<product SKU>"} copied from a product result` | `sku` is missing. | Take the SKU from an earlier product result, then call again once. |
+| `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)` | No store is connected and `store_url` was not given. | Stop. Tell the operator the store is not connected. Do not invent a URL. |
+| `graphql http <status>: ...` | The store answered the GraphQL call with an HTTP error. | Apologise briefly and offer to try again. Retry at most once. |
+| `graphql error: ...` | The store GraphQL endpoint refused the query or the values. | Read the text. Fix the argument when it names one, otherwise apologise and offer to try again. |
+| `execute graphql request: ...` | The store could not be reached. | Apologise briefly and offer to try again. |
 
 ## Cases
 
@@ -59,3 +62,4 @@ A customer asks: "Mẫu này còn ở cửa hàng nào?", "Size M màu đen còn
 | Configurable product, no size or color | Every in-stock variant checked, each store lists its variants |
 | `size` and `color` given | Only that variant is checked |
 | No pickup location configured | `message` set, both lists empty, no `card` |
+| `sku` missing | Tool error `sku is required: ...` |

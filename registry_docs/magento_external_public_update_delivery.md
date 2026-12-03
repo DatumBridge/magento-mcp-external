@@ -32,11 +32,13 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 | `district` | with `street` | string | `"Quận 1"` | — | New district (quận/huyện). Required whenever `street` is sent. |
 | `province` | with `street` | string | `"TP.HCM"` | — | New province or city (tỉnh/thành phố). Required whenever `street` is sent. |
 | `note` | no | string | `"Giao giờ hành chính"` | — | Delivery note for the shipper, at most 500 characters. |
+| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. Normally omit it. |
 
 ## Success fields
 
 | Name | Sample | Meaning |
 |---|---|---|
+| `success` | true | `false` when the call failed or the item cannot be handled; then read `message` and `error_code`. |
 | `changes` | ["address","note"] | What was updated |
 | `message` | "Đã cập nhật địa chỉ giao hàng." | Text for the shopper |
 | `card` | {...} | Updated ```` ```order_status ```` card with a `notice` |
@@ -45,10 +47,12 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 
 | `error_code` | Meaning |
 |---|---|
-| `token_invalid` | Token missing, forged or expired (~30 min): look the order up again |
+| `token_invalid` | Token forged or expired (~30 min): look the order up again (a missing token is a tool error, see below) |
 | `not_allowed` | Order already packed/shipped/canceled; `message` says why |
 | `invalid_input` | Address incomplete (needs street, district, province) or nothing to change |
 | `rate_limited` | Address already changed 3 times today for this order |
+
+The `error_code` values above come back inside a normal result (`success: false`, or `verified: false` for lookup), so read `message`. Everything else is a tool error (`isError: true`, plain text, no `error_code`): `order_access_token is required: verify the order with magento_external_public_lookup_order first`; `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)`; `order support is not available on this store: install and enable the DatumBridge_Chatbot module ...`. Do not retry a message that asks for a missing argument: get the value first.
 
 ## Cases
 

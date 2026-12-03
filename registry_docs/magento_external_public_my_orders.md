@@ -30,11 +30,13 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 | `customer_access_token` | yes | string | `"dbc1...."` | — | The signed token from the conversation context line "[Khách đã đăng nhập … customer_access_token: …]" (starts with `dbc1.`), copied exactly. No such line → the shopper is a guest: use `magento_external_public_lookup_order` instead. |
 | `page` | no | integer | `1` | — | Page number starting at 1, as a JSON number. |
 | `page_size` | no | integer | `5` | — | Orders per page, whole number 1–10. Omit to get 5. |
+| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. Normally omit it. |
 
 ## Success fields
 
 | Name | Sample | Meaning |
 |---|---|---|
+| `success` | true | `false` when the call failed or the item cannot be handled; then read `message` and `error_code`. |
 | `total_count` | 7 | Orders in the account |
 | `orders` | [{"order_number":"000000123","status_label":"Đang giao","total":1790000,"item_count":1,"first_item":{...},"estimated_delivery":"18/10/2026"}] | Newest first |
 | `card` | {...} | ```` ```order_list ```` card |
@@ -43,7 +45,9 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 
 | `error_code` | Meaning |
 |---|---|
-| `token_invalid` | Token missing, forged, expired or revoked by logout |
+| `token_invalid` | Token forged, expired or revoked by logout (a missing token is a tool error, see below) |
+
+The `error_code` values above come back inside a normal result (`success: false`, or `verified: false` for lookup), so read `message`. Everything else is a tool error (`isError: true`, plain text, no `error_code`): `customer_access_token is required; the shopper is not logged in, use magento_external_public_lookup_order instead`; `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)`; `order support is not available on this store: install and enable the DatumBridge_Chatbot module ...`. Do not retry a message that asks for a missing argument: get the value first.
 
 ## Cases
 

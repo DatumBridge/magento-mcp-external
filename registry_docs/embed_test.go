@@ -200,3 +200,44 @@ func TestMarkdown_EveryParametersTableHasRelatedTool(t *testing.T) {
 		t.Fatal("no embedded guides found")
 	}
 }
+
+// The server has no error_code envelope and no schema validation: guides must
+// not describe codes or JSON-RPC behaviour it never produces.
+func TestMarkdown_ErrorSectionsMatchWhatTheServerDoes(t *testing.T) {
+	entries, err := files.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	invented := []string{
+		"FastMCP", "VALIDATION_ERROR", "UPSTREAM_ERROR", "CREDENTIALS_REQUIRED",
+		"INVALID_CREDENTIALS", "PERMISSION_DENIED", "RATE_LIMIT", "AUTH_ERROR",
+		"INTERNAL_ERROR", "PROVIDER_ERROR", "MAGENTO_ERROR", "`NOT_FOUND`",
+	}
+	checked := 0
+	for _, e := range entries {
+		name := strings.TrimSuffix(e.Name(), ".md")
+		if name == e.Name() {
+			continue
+		}
+		doc := Markdown(name)
+		checked++
+		for _, h := range []string{"## Error codes", "## Cases"} {
+			if !strings.Contains(doc, "\n"+h+"\n") {
+				t.Errorf("doc for %q has no %q section", name, h)
+			}
+		}
+		for _, bad := range invented {
+			if strings.Contains(doc, bad) {
+				t.Errorf("doc for %q mentions %q, which this server never returns", name, bad)
+			}
+		}
+		for _, line := range strings.Split(doc, "\n") {
+			if strings.Contains(line, "-32602") && !strings.Contains(line, "only when") && !strings.Contains(line, "not used") {
+				t.Errorf("doc for %q claims -32602 for a case the handler answers with a tool error: %s", name, line)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no embedded guides found")
+	}
+}

@@ -28,11 +28,13 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 |---|---|---|---|---|---|
 | `order_access_token` | yes | string | `"dbo1...."` | `magento_external_public_lookup_order` → `order_access_token` | Pass the `order_access_token` string returned by the lookup for THIS order, exactly as returned (starts with `dbo1.`). Never show it to the shopper, never invent one. If it is missing or expired, run the lookup again. |
 | `item` | no | string | `"BLZ-M-BE"` | `magento_external_public_lookup_order` → `order.items[].sku` | Which product to exchange: its SKU, the order item ID or part of its name. Omit when the order has one product. When the order has several and you omit it, the result has `need_item: true` and `items[]`; ask the shopper and call again with that item's `sku`. |
+| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. Normally omit it. |
 
 ## Success fields
 
 | Name | Sample | Meaning |
 |---|---|---|
+| `success` | true | `false` when the call failed or the item cannot be handled; then read `message` and `error_code`. |
 | `eligible` | true | Every checkable condition passes and other sizes exist |
 | `card.sizes` | [{"label":"L","sku":"BLZ-L-BE","in_stock":true,"current":false}] | Sizes in the same colour |
 | `card.methods` | [{"value":"at_delivery","available":true}] | Exchange methods |
@@ -45,6 +47,8 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 | `token_invalid` | Look the order up again |
 | `not_allowed` | Order canceled |
 | `not_found` | No such product in the order |
+
+The `error_code` values above come back inside a normal result (`success: false`, or `verified: false` for lookup), so read `message`. Everything else is a tool error (`isError: true`, plain text, no `error_code`): `order_access_token is required: verify the order with magento_external_public_lookup_order first`; `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)`; `order support is not available on this store: install and enable the DatumBridge_Chatbot module ...`. Do not retry a message that asks for a missing argument: get the value first.
 
 ## Cases
 

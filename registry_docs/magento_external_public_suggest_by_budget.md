@@ -43,12 +43,15 @@ A customer asks: "Em có 3 triệu thì phối được gì?", "Ngân sách 2 tr
 
 ## Error codes
 
-| Code | When | What to do |
+This tool returns no `error_code` field for these failures. A failed call is an MCP tool error: `isError: true` and one plain-text message in `content[0].text`.
+
+| Message | When | What to do |
 |---|---|---|
-| `VALIDATION_ERROR` | A required argument is missing or invalid | Fix the argument from the shopper's message or a product result and retry once |
-| `NOT_FOUND` | The SKU does not exist in the store | Tell the shopper; never invent a product |
-| `RATE_LIMIT` | The store answered 429 | Retry at most three times with exponential backoff |
-| `UPSTREAM_ERROR` | The store GraphQL endpoint failed | Apologise briefly and offer to try again |
+| `budget is required and must be greater than 0: retry with {"budget": 3000000}` | `budget` is missing or not above 0. | Ask the shopper for the budget in VND. Do not guess it. |
+| `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)` | No store is connected and `store_url` was not given. | Stop. Tell the operator the store is not connected. Do not invent a URL. |
+| `graphql http <status>: ...` | The store answered the GraphQL call with an HTTP error. | Apologise briefly and offer to try again. Retry at most once. |
+| `graphql error: ...` | The store GraphQL endpoint refused the query or the values. | Read the text. Fix the argument when it names one, otherwise apologise and offer to try again. |
+| `execute graphql request: ...` | The store could not be reached. | Apologise briefly and offer to try again. |
 
 ## Cases
 
@@ -56,5 +59,5 @@ A customer asks: "Em có 3 triệu thì phối được gì?", "Ngân sách 2 tr
 |---|---|
 | Products fit the budget | Up to `max_items` different products, best discount first, total within budget |
 | Nothing in stock fits | `message` set, `items` empty, no `card` |
-| `budget` missing or 0 | VALIDATION_ERROR |
+| `budget` missing or 0 | Tool error `budget is required and must be greater than 0: ...` |
 | `search` returns nothing | Search is relaxed to the product-type keywords, then retried |

@@ -43,3 +43,70 @@ A customer asks to find or explore products ("Tìm áo blazer", "Có váy nào d
 |---|---|---|
 | `products` | {"total_count": 10, "items": [...]} | Search results matching criteria |
 | `search_meta` | {"requested_search": "set chân váy duyên dáng", "search_used": "set chân váy", "relaxed": true, "style_terms": ["duyên", "dáng"], "style_matched": 0} | How the query was relaxed and ranked |
+
+## Error codes
+
+This tool returns no `error_code` field for these failures. A failed call is an MCP tool error: `isError: true` and one plain-text message in `content[0].text`.
+
+| Message | When | What to do |
+|---|---|---|
+| `search is required: retry with {"search": "<product keyword from the shopper's message>"} (or pass category_id / price_from / price_to). To view a product by SKU, call magento_external_public_get_product with {"sku": "..."}` | `search`, `category_id`, `price_from` and `price_to` are all empty. | Take one noun phrase from the shopper's message and call again once. To open one product use `magento_external_public_get_product`. |
+| `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)` | No store is connected and `store_url` was not given. | Stop. Tell the operator the store is not connected. Do not invent a URL. |
+| `graphql http <status>: ...` | The store answered the GraphQL call with an HTTP error. | Apologise briefly and offer to try again. Retry at most once. |
+| `graphql error: ...` | The store GraphQL endpoint refused the query or the values. | Read the text. Fix the argument when it names one, otherwise apologise and offer to try again. |
+| `execute graphql request: ...` | The store could not be reached. | Apologise briefly and offer to try again. |
+
+## Cases
+
+### Typical call
+
+Input:
+
+```json
+{
+  "search": "blazer",
+  "price_to": 1500000
+}
+```
+
+Output:
+
+```json
+{
+  "products": {
+    "total_count": 1,
+    "items": [
+      {
+        "sku": "BLZ-01",
+        "name": "..."
+      }
+    ]
+  },
+  "search_meta": {
+    "requested_search": "blazer",
+    "search_used": "blazer"
+  }
+}
+```
+
+### Nothing to search for
+
+Input:
+
+```json
+{}
+```
+
+Output:
+
+```json
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "search is required: retry with {\"search\": \"<product keyword from the shopper's message>\"} (or pass category_id / price_from / price_to). To view a product by SKU, call magento_external_public_get_product with {\"sku\": \"...\"}"
+    }
+  ],
+  "isError": true
+}
+```

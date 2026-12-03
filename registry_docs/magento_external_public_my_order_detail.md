@@ -27,6 +27,7 @@ A logged-in shopper picks an order from the list or names one: "Xem đơn 000000
 |---|---|---|---|---|---|
 | `customer_access_token` | yes | string | `"dbc1...."` | — | The signed token from the conversation context line "[Khách đã đăng nhập … customer_access_token: …]" (starts with `dbc1.`), copied exactly. |
 | `order_number` | yes | string | `"000000123"` | `magento_external_public_my_orders` → `orders[].order_number` | Order number as the shopper said it, or copied from the order list. |
+| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. Normally omit it. |
 
 ## Success fields
 
@@ -35,14 +36,17 @@ A logged-in shopper picks an order from the list or names one: "Xem đơn 000000
 | `order` | {...} | Status, items, timeline, ETA, address, exchanges |
 | `card` | {...} | ```` ```order_status ```` card |
 | `order_access_token` | "dbo1...." | For delivery changes and size exchange |
+| `token_expires_at` | "2026-10-16T10:30:00+00:00" | When `order_access_token` stops working |
 
 ## Error codes
 
 | `error_code` | Meaning |
 |---|---|
-| `token_invalid` | Token missing, forged, expired or revoked by logout |
+| `token_invalid` | Token forged, expired or revoked by logout (a missing token is a tool error, see below) |
 | `not_found` | No such order in this account |
 | `invalid_input` | No order number |
+
+The `error_code` values above come back inside a normal result (`success: false`, or `verified: false` for lookup), so read `message`. Everything else is a tool error (`isError: true`, plain text, no `error_code`): `customer_access_token is required; the shopper is not logged in, use magento_external_public_lookup_order instead`; `order_number is required; call magento_external_public_my_orders to list the shopper's orders`; `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)`; `order support is not available on this store: install and enable the DatumBridge_Chatbot module ...`. Do not retry a message that asks for a missing argument: get the value first.
 
 ## Cases
 

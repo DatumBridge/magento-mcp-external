@@ -35,6 +35,37 @@ This tool takes no required parameters. Pass `{}`.
 | `completed` | 450 | Number of media tasks successfully uploaded to Magento |
 | `failed` | 0 | Number of media tasks that failed |
 | `pending` | 0 | Number of media tasks remaining in the queue |
-| `recent_warnings` | [] | Recent media download or upload warnings |
+| `warnings` | [] | Recent media download or upload warnings |
 | `last_started_at` | "2026-10-28T20:30:00Z" | Timestamp when the media queue started |
 | `last_completed_at` | "2026-10-28T20:38:00Z" | Timestamp when the media queue finished |
+
+## Error codes
+
+This tool reads the in-memory media queue of the server. It takes no arguments, does not call Magento and does not read credentials, so it returns no tool error.
+
+## Cases
+
+### Typical call
+
+Check after a deferred image import. `last_completed_at` is absent while the queue has not finished.
+
+Input:
+
+```json
+{}
+```
+
+Output:
+
+```json
+{
+  "is_running": false,
+  "total_queued": 450,
+  "completed": 450,
+  "failed": 0,
+  "pending": 0,
+  "warnings": [],
+  "last_started_at": "2026-10-28T20:30:00Z",
+  "last_completed_at": "2026-10-28T20:38:00Z"
+}
+```

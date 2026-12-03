@@ -31,11 +31,13 @@ The shopper picked the new size and method: "Đổi sang size L, đổi khi nh�
 | `method` | yes | string | `"at_delivery"` | `magento_external_public_get_exchange_options` → `card.methods[].value` | Exactly `"at_delivery"` (exchange when the parcel arrives, only before delivery) or `"return_ship"` (send the item back), and only a value whose `available` is true. |
 | `confirm_unused` | yes | boolean | `true` | — | JSON boolean `true`, sent only after the shopper said the item is unused with tags on. Never send `true` on your own. |
 | `note` | no | string | `"Áo hơi rộng"` | — | Shopper's own words about the reason. Omit when none. |
+| `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. Normally omit it. |
 
 ## Success fields
 
 | Name | Sample | Meaning |
 |---|---|---|
+| `success` | true | `false` when the call failed or the item cannot be handled; then read `message` and `error_code`. |
 | `request.request_number` | "EX000123" | Request number for the shopper |
 | `request.timeline` | [{"key":"created","status":"current"}] | Progress steps |
 | `card` | {...} | ```` ```exchange_request ```` card |
@@ -48,6 +50,8 @@ The shopper picked the new size and method: "Đổi sang size L, đổi khi nh�
 | `not_allowed` | Condition failed (window, discounted, already exchanged), size out of stock or method unavailable |
 | `invalid_input` | Unknown size, same size, or several products without `item` |
 | `token_invalid` | Look the order up again |
+
+The `error_code` values above come back inside a normal result (`success: false`, or `verified: false` for lookup), so read `message`. Everything else is a tool error (`isError: true`, plain text, no `error_code`): `order_access_token is required: verify the order with magento_external_public_lookup_order first`; `new_size and method (at_delivery or return_ship) are required`; `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)`; `order support is not available on this store: install and enable the DatumBridge_Chatbot module ...`. Do not retry a message that asks for a missing argument: get the value first.
 
 ## Cases
 

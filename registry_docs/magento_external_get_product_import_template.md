@@ -16,8 +16,8 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 
 - Call this tool only for the Magento 2 action in the title. Do not guess missing IDs or SKUs.
 - Use this tool before importing products to retrieve valid column headers, data formats, and sample rows in Excel (.xlsx) format.
-- Missing required arguments are rejected by the MCP JSON-RPC schema (`-32602`) before the handler runs.
-- On `isError: true` or error result, inspect `content[0].text`.
+- This tool has no required argument. Any `type` other than `update` returns the `create` template, so the call does not fail on a wrong `type`.
+- On `isError: true`, read `content[0].text`. It is plain text, not an `error_code`.
 - Scope requirement: Ensure the Magento 2 Integration ACL role has sufficient permissions (`Magento_Catalog::products`).
 
 ## When to call
@@ -36,6 +36,7 @@ The user asks for a template, sample file, or guideline on how to prepare an Exc
 
 | Name | Sample | Meaning |
 |---|---|---|
+| `success` | true | Always true when the workbook was generated. |
 | `format` | "xlsx" | File format generated ("xlsx") |
 | `filename` | "magento_product_create_template.xlsx" | Recommended filename |
 | `file_base64` | "UEsDBBQAAAAIA..." | Base64-encoded Microsoft Excel (.xlsx) workbook content |
@@ -43,26 +44,25 @@ The user asks for a template, sample file, or guideline on how to prepare an Exc
 
 ## Error codes
 
-When an error occurs, the Go MCP server returns the standard MCP Tool Error envelope:
+This server returns no `error_code` field for these failures. A failed call is an MCP tool error: `isError: true` and one plain-text message in `content[0].text`.
 
 ```json
 {
   "content": [
     {
       "type": "text",
-      "text": "Failed to generate Excel workbook: invalid template type"
+      "text": "failed to generate Excel workbook: <reason>"
     }
   ],
   "isError": true
 }
 ```
 
-Deep Agent error classification and action reference table:
+| Message | When | What to do |
+|---|---|---|
+| `failed to generate Excel workbook: ...` | The .xlsx file could not be written. | Call again once; if it fails again, report the text to the user. |
 
-| `error_code` | retryable | When | What Deep Agent should do |
-|---|---|---|---|
-| `VALIDATION_ERROR` | false | Invalid parameter format. | Use supported enum values: 'create' or 'update'. |
-| `INTERNAL_ERROR` | false | Excel generation failure. | Retry tool call with type 'create'. |
+This tool does not read credentials, so no credential or `magento HTTP` error is possible.
 
 ## Cases
 
