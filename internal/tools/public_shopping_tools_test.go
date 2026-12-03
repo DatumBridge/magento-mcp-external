@@ -289,7 +289,7 @@ func TestSuggestByBudgetSkipsItemThatBreaksTotal(t *testing.T) {
 func TestSuggestByBudgetRespectsMaxItems(t *testing.T) {
 	shoppingTestEnv(t)
 	var items []string
-	for _, s := range []string{"A", "B", "C", "D", "E", "F", "G", "H", "I", "J"} {
+	for _, s := range []string{"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N"} {
 		items = append(items, budgetProduct(s, 100000, 120000, 16, "IN_STOCK"))
 	}
 	stub := newGQLStub(t, gqlFixed(budgetPayload(items...)))
@@ -303,7 +303,7 @@ func TestSuggestByBudgetRespectsMaxItems(t *testing.T) {
 		{"default", nil, 4},
 		{"explicit_2", 2, 2},
 		{"zero_uses_default", 0, 4},
-		{"above_cap_is_capped", 50, 8},
+		{"above_cap_is_capped", 50, 12},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -317,6 +317,38 @@ func TestSuggestByBudgetRespectsMaxItems(t *testing.T) {
 				t.Errorf("items = %d, want %d", got, c.want)
 			}
 		})
+	}
+}
+
+func TestSuggestByBudgetBigBudgetGetsMoreAndDearerItems(t *testing.T) {
+	shoppingTestEnv(t)
+	var items []string
+	for i, price := range []float64{300000, 320000, 340000, 360000, 380000, 400000, 420000, 440000, 460000, 480000, 500000, 520000, 540000, 560000, 2500000, 3000000} {
+		items = append(items, budgetProduct("P"+strconv.Itoa(i), price, price*1.2, 20-float64(i)/2, "IN_STOCK"))
+	}
+	stub := newGQLStub(t, gqlFixed(budgetPayload(items...)))
+	_, handlers := Register()
+
+	res := handlers["magento_external_public_suggest_by_budget"](gqlArgs(t, stub.srv.URL, map[string]interface{}{"budget": 20000000}))
+	card := gqlDecode(t, res)["card"].(map[string]interface{})
+	tot := card["totals"].(map[string]interface{})
+	if n := tot["itemCount"].(float64); n != 12 {
+		t.Errorf("itemCount = %v, want 12 for a 20M budget", n)
+	}
+	if tot["remaining"] == "20,000,000" || tot["total"] == "0" {
+		t.Fatalf("totals = %v", tot)
+	}
+	var spent float64
+	for _, it := range card["items"].([]interface{}) {
+		p := strings.ReplaceAll(it.(map[string]interface{})["price"].(string), ",", "")
+		v, _ := strconv.ParseFloat(p, 64)
+		spent += v
+	}
+	if spent > 20000000 {
+		t.Errorf("spent %v is over budget", spent)
+	}
+	if spent < 8000000 {
+		t.Errorf("spent %v: the dearer items should replace cheap ones while they fit", spent)
 	}
 }
 

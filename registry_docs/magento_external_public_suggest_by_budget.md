@@ -30,7 +30,7 @@ A customer asks: "Em có 3 triệu thì phối được gì?", "Ngân sách 2 tr
 | `search` | no | string | "đầm" | — | Product-type keyword |
 | `style` | no | string | "dự tiệc" | — | Occasion or style words |
 | `category_id` | no | string | "61" | `magento_external_public_list_categories` → `categoryList[0].id` | Magento category to look in |
-| `max_items` | no | integer | 4 | — | Products to pick (default 4, max 8) |
+| `max_items` | no | integer | — | — | Products to pick (default grows with the budget, about one per 1.5 million: 4 to 12; max 12) |
 | `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. |
 
 ## Success fields

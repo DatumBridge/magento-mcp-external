@@ -20,9 +20,10 @@ const (
 	maxStockVariants     = 24
 	maxPickupLocations   = 50
 	pickupQueryWorkers   = 4
-	budgetSearchPageSize = 50
-	defaultBudgetItems   = 4
-	maxBudgetItems       = 8
+	budgetSearchPageSize = 100
+	minBudgetItems       = 4
+	maxBudgetItems       = 12
+	budgetPerItem        = 1500000.0
 	cardCurrency         = "đ"
 )
 
@@ -56,13 +57,13 @@ func registerPublicShoppingTools(add toolAdder) {
 
 	add(
 		"magento_external_public_suggest_by_budget",
-		"Suggest in-stock products that fit a shopper's budget and total the savings, for guest shoppers without authentication via Magento GraphQL. Pass the `budget` (total VND the shopper wants to spend). The tool searches products priced within the budget, ranks them by discount and picks up to `max_items` different products whose total stays within the budget. The result has `card` (copy it verbatim into the budget_offer block) with items, total price, original price, total saved and remaining budget. Totals are computed from store prices; never recompute or invent them.",
+		"Suggest in-stock products that fit a shopper's budget and total the savings, for guest shoppers without authentication via Magento GraphQL. Pass the `budget` (total VND the shopper wants to spend). The tool searches products priced within the budget, ranks them by discount and picks up to `max_items` different products (more for bigger budgets) whose total stays within the budget and close to it. The result has `card` (copy it verbatim into the budget_offer block) with items, total price, original price, total saved and remaining budget. Totals are computed from store prices; never recompute or invent them.",
 		publicProps(map[string]interface{}{
 			"budget":      map[string]interface{}{"type": "number", "description": "REQUIRED. Total budget in VND (the shopper's currency), e.g. 3000000"},
 			"search":      map[string]interface{}{"type": "string", "description": "Optional product-type keyword (noun) such as \"đầm\", \"áo\", \"chân váy\". Leave empty to look across the catalog or category."},
 			"style":       map[string]interface{}{"type": "string", "description": "Optional descriptive words (occasion, style) used with search, same meaning as in magento_external_public_search_products"},
 			"category_id": map[string]interface{}{"type": "string", "description": "Optional Magento category ID to look in"},
-			"max_items":   map[string]interface{}{"type": "integer", "description": "How many different products to pick (default 4, max 8)"},
+			"max_items":   map[string]interface{}{"type": "integer", "description": "How many different products to pick (default grows with the budget: 4 for small budgets up to 12; max 12)"},
 		}),
 		[]string{"budget"},
 		handleMagentoPublicSuggestByBudget,
@@ -705,6 +706,11 @@ type budgetCandidate struct {
 	price priceInfo
 }
 
+func (c budgetCandidate) id() string {
+	sku, _ := c.item["sku"].(string)
+	return sku
+}
+
 func (c budgetCandidate) saved() float64 { return c.price.regular - c.price.final }
 
 func handleMagentoPublicSuggestByBudget(args json.RawMessage) map[string]interface{} {
@@ -716,9 +722,9 @@ func handleMagentoPublicSuggestByBudget(args json.RawMessage) map[string]interfa
 	if budget <= 0 {
 		return mcp.ToolResultError("budget is required and must be greater than 0: retry with {\"budget\": 3000000}")
 	}
-	maxItems := intArg(m, "max_items", defaultBudgetItems)
+	maxItems := intArg(m, "max_items", 0)
 	if maxItems <= 0 {
-		maxItems = defaultBudgetItems
+		maxItems = defaultBudgetItemCount(budget)
 	}
 	if maxItems > maxBudgetItems {
 		maxItems = maxBudgetItems
@@ -796,6 +802,8 @@ func handleMagentoPublicSuggestByBudget(args json.RawMessage) map[string]interfa
 		original += c.price.regular
 	}
 
+	picked, spent, original = useBudgetLeft(picked, candidates, budget)
+
 	items := make([]map[string]interface{}, 0, len(picked))
 	for _, c := range picked {
 		items = append(items, productCardItem(c.item))
@@ -823,6 +831,60 @@ func handleMagentoPublicSuggestByBudget(args json.RawMessage) map[string]interfa
 	result["totals"] = totals
 	result["candidates_considered"] = len(candidates)
 	return jsonResult(result)
+}
+
+// defaultBudgetItemCount picks how many products to suggest when the caller did
+// not say: about one per 1.5 million, so a large budget gets a fuller set.
+func defaultBudgetItemCount(budget float64) int {
+	n := int(budget / budgetPerItem)
+	if n < minBudgetItems {
+		n = minBudgetItems
+	}
+	if n > maxBudgetItems {
+		n = maxBudgetItems
+	}
+	return n
+}
+
+// useBudgetLeft swaps picked products for dearer unpicked ones while the total
+// still fits the budget, so the suggestion does not leave most of it unspent.
+func useBudgetLeft(picked, candidates []budgetCandidate, budget float64) ([]budgetCandidate, float64, float64) {
+	taken := make(map[string]bool, len(picked))
+	for _, c := range picked {
+		taken[c.id()] = true
+	}
+	var spent float64
+	for _, c := range picked {
+		spent += c.price.final
+	}
+	for {
+		bestPick, bestCand := -1, -1
+		var bestGain float64
+		for i, p := range picked {
+			room := budget - spent + p.price.final
+			for j, c := range candidates {
+				if taken[c.id()] || c.price.final <= p.price.final || c.price.final > room {
+					continue
+				}
+				if gain := c.price.final - p.price.final; gain > bestGain {
+					bestPick, bestCand, bestGain = i, j, gain
+				}
+			}
+		}
+		if bestPick < 0 {
+			break
+		}
+		old := picked[bestPick]
+		taken[old.id()] = false
+		taken[candidates[bestCand].id()] = true
+		picked[bestPick] = candidates[bestCand]
+		spent += bestGain
+	}
+	var original float64
+	for _, c := range picked {
+		original += c.price.regular
+	}
+	return picked, spent, original
 }
 
 func percentOf(part, whole float64) float64 {
