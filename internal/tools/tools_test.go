@@ -19,8 +19,8 @@ func clearToolFilterEnv(t *testing.T) {
 func TestRegisterFullScopeByDefault(t *testing.T) {
 	clearToolFilterEnv(t)
 	descs, handlers := tools.Register()
-	if len(descs) != 69 {
-		t.Fatalf("expected full tool scope (69 tools), got %d", len(descs))
+	if len(descs) != 71 {
+		t.Fatalf("expected full tool scope (71 tools), got %d", len(descs))
 	}
 
 	wantedTools := []string{
@@ -29,10 +29,11 @@ func TestRegisterFullScopeByDefault(t *testing.T) {
 		"magento_external_update_product", "magento_external_delete_product", "magento_external_list_product_types",
 		"magento_external_get_product_import_template", "magento_external_import_create_products", "magento_external_import_update_products",
 		"magento_external_get_media_import_status", "magento_external_get_related_products",
-		// Public Storefront (10)
+		// Public Storefront (12)
 		"magento_external_public_search_products", "magento_external_public_get_product", "magento_external_public_get_outfit",
 		"magento_external_public_list_categories", "magento_external_public_create_cart",
 		"magento_external_public_add_to_cart", "magento_external_public_get_cart",
+		"magento_external_public_update_cart_item", "magento_external_public_remove_cart_item",
 		"magento_external_public_get_store_stock", "magento_external_public_compare_products",
 		"magento_external_public_suggest_by_budget",
 		// Orders (6)
@@ -614,6 +615,8 @@ func TestPublicToolsRequiredArgs(t *testing.T) {
 		"magento_external_public_get_outfit":        "sku",
 		"magento_external_public_add_to_cart":       "sku",
 		"magento_external_public_get_cart":          "cart_id",
+		"magento_external_public_remove_cart_item":  "cart_id, sku",
+		"magento_external_public_update_cart_item":  "cart_id, sku, qty",
 		"magento_external_public_get_store_stock":   "sku",
 		"magento_external_public_compare_products":  "skus",
 		"magento_external_public_suggest_by_budget": "budget",
@@ -625,7 +628,7 @@ func TestPublicToolsRequiredArgs(t *testing.T) {
 			continue
 		}
 		req, _ := d.InputSchema["required"].([]string)
-		if len(req) != 1 || req[0] != field {
+		if strings.Join(req, ", ") != field {
 			t.Errorf("%s: expected required [%s], got %v", d.Name, field, d.InputSchema["required"])
 		}
 		delete(want, d.Name)

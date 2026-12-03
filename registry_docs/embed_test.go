@@ -77,6 +77,8 @@ var allTools = []string{
 	"magento_external_public_get_store_stock",
 	"magento_external_public_compare_products",
 	"magento_external_public_suggest_by_budget",
+	"magento_external_public_update_cart_item",
+	"magento_external_public_remove_cart_item",
 	// Complaints (3)
 	"magento_external_public_get_ticket_options",
 	"magento_external_public_create_ticket",

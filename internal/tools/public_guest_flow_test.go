@@ -521,19 +521,24 @@ func lastAddItem(t *testing.T, stub *gqlStub) map[string]interface{} {
 
 func TestPublicAddToCartQuantityBoundaries(t *testing.T) {
 	cases := []struct {
-		name string
-		qty  interface{}
-		want float64
+		name    string
+		qty     interface{}
+		want    float64
+		wantErr bool
 	}{
-		{"qty_omitted_defaults_to_one", nil, 1},
-		{"qty_zero_defaults_to_one", 0, 1},
-		{"qty_negative_defaults_to_one", -1, 1},
-		{"qty_one_is_kept", 1, 1},
-		{"qty_two_is_kept", 2, 2},
-		{"qty_large_is_passed_to_store", 1000, 1000},
-		{"qty_fraction_is_passed_to_store_unchanged", 1.5, 1.5},
-		{"qty_tiny_positive_fraction_is_passed_to_store", 0.5, 0.5},
-		{"qty_numeric_string_is_parsed", "3", 3},
+		{"qty_omitted_defaults_to_one", nil, 1, false},
+		{"qty_zero_is_rejected", 0, 0, true},
+		{"qty_negative_is_rejected", -1, 0, true},
+		{"qty_one_is_kept", 1, 1, false},
+		{"qty_two_is_kept", 2, 2, false},
+		{"qty_large_is_passed_to_store", 1000, 1000, false},
+		{"qty_fraction_is_rejected", 1.5, 0, true},
+		{"qty_tiny_positive_fraction_is_rejected", 0.5, 0, true},
+		{"qty_whole_float_is_kept", 3.0, 3, false},
+		{"qty_numeric_string_is_parsed", "3", 3, false},
+		{"qty_text_is_rejected", "hai", 0, true},
+		{"qty_empty_string_is_rejected", "", 0, true},
+		{"qty_bool_is_rejected", true, 0, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -542,12 +547,155 @@ func TestPublicAddToCartQuantityBoundaries(t *testing.T) {
 			if tc.qty != nil {
 				args["qty"] = tc.qty
 			}
-			gqlDecode(t, handleMagentoPublicAddToCart(gqlArgs(t, stub.srv.URL, args)))
+			res := handleMagentoPublicAddToCart(gqlArgs(t, stub.srv.URL, args))
+			if tc.wantErr {
+				if !gqlIsError(res) {
+					t.Fatalf("expected error, got %s", gqlResultText(res))
+				}
+				if len(stub.all()) != 0 {
+					t.Fatalf("cart must not be touched, got %d calls", len(stub.all()))
+				}
+				return
+			}
+			gqlDecode(t, res)
 			if got := lastAddItem(t, stub)["quantity"]; got != tc.want {
 				t.Fatalf("quantity sent = %v, want %v", got, tc.want)
 			}
 		})
 	}
+}
+
+func TestPublicAddToCartRejectedQtyDoesNotCreateCart(t *testing.T) {
+	stub := cartStore(t, addOKPayload)
+	res := handleMagentoPublicAddToCart(gqlArgs(t, stub.srv.URL, map[string]interface{}{"sku": "WF-SK-013", "qty": 0}))
+	if !gqlIsError(res) || len(stub.all()) != 0 {
+		t.Fatalf("expected error without any store call, got %s (%d calls)", gqlResultText(res), len(stub.all()))
+	}
+}
+
+const twoLineCartPayload = `{"data":{"cart":{"id":"cart-1","total_quantity":3,"items":[` +
+	`{"id":"7","quantity":2,"product":{"sku":"WF-SK-013","name":"Chân váy","small_image":{"url":"https://img.test/a.jpg"}},"prices":{"price":{"value":790000,"currency":"VND"}}},` +
+	`{"id":"9","quantity":1,"product":{"sku":"WF-DR-005","name":"Đầm","small_image":{"url":"https://img.test/b.jpg"}},"prices":{"price":{"value":1181000,"currency":"VND"}}}],` +
+	`"prices":{"grand_total":{"value":2761000,"currency":"VND"}}}}}`
+
+const oneLineCartChange = `{"data":{"%s":{"cart":{"id":"cart-1","total_quantity":1,"items":[` +
+	`{"id":"9","quantity":1,"product":{"sku":"WF-DR-005","name":"Đầm","small_image":{"url":"https://img.test/b.jpg"}},"prices":{"price":{"value":1181000,"currency":"VND"}}}],` +
+	`"prices":{"grand_total":{"value":1181000,"currency":"VND"}}}}}}`
+
+func cartEditStore(t *testing.T, mutation string) *gqlStub {
+	t.Helper()
+	return newGQLStub(t, func(c gqlCall) (int, string) {
+		if strings.Contains(c.Query, mutation) {
+			return 200, fmt.Sprintf(oneLineCartChange, mutation)
+		}
+		return 200, twoLineCartPayload
+	})
+}
+
+func lastCall(t *testing.T, stub *gqlStub, contains string) gqlCall {
+	t.Helper()
+	calls := stub.all()
+	for i := len(calls) - 1; i >= 0; i-- {
+		if strings.Contains(calls[i].Query, contains) {
+			return calls[i]
+		}
+	}
+	t.Fatalf("no %s call recorded", contains)
+	return gqlCall{}
+}
+
+func TestPublicUpdateCartItem(t *testing.T) {
+	t.Run("sets_new_quantity_for_the_line_with_that_sku", func(t *testing.T) {
+		stub := cartEditStore(t, "updateCartItems")
+		out := gqlDecode(t, handleMagentoPublicUpdateCartItem(gqlArgs(t, stub.srv.URL, map[string]interface{}{"cart_id": "cart-1", "sku": "wf-sk-013", "qty": 1})))
+		in := lastCall(t, stub, "updateCartItems").Variables["input"].(map[string]interface{})
+		line := in["cart_items"].([]interface{})[0].(map[string]interface{})
+		if in["cart_id"] != "cart-1" || line["cart_item_uid"] != "Nw==" || line["quantity"] != float64(1) {
+			t.Fatalf("input = %v", in)
+		}
+		card, _ := out["card"].(map[string]interface{})
+		if card == nil || card["totalQuantity"] != float64(1) {
+			t.Fatalf("card = %v", out["card"])
+		}
+	})
+	t.Run("qty_is_required", func(t *testing.T) {
+		stub := cartEditStore(t, "updateCartItems")
+		res := handleMagentoPublicUpdateCartItem(gqlArgs(t, stub.srv.URL, map[string]interface{}{"cart_id": "cart-1", "sku": "WF-SK-013"}))
+		if !gqlIsError(res) {
+			t.Fatalf("expected error, got %s", gqlResultText(res))
+		}
+	})
+	for name, qty := range map[string]interface{}{"zero": 0, "negative": -2, "fraction": 1.5, "text": "hai"} {
+		t.Run("qty_"+name+"_is_rejected_without_changing_cart", func(t *testing.T) {
+			stub := cartEditStore(t, "updateCartItems")
+			res := handleMagentoPublicUpdateCartItem(gqlArgs(t, stub.srv.URL, map[string]interface{}{"cart_id": "cart-1", "sku": "WF-SK-013", "qty": qty}))
+			if !gqlIsError(res) {
+				t.Fatalf("expected error, got %s", gqlResultText(res))
+			}
+			for _, c := range stub.all() {
+				if strings.Contains(c.Query, "updateCartItems") {
+					t.Fatalf("cart must not be changed")
+				}
+			}
+		})
+	}
+	t.Run("sku_not_in_cart_is_an_error_and_changes_nothing", func(t *testing.T) {
+		stub := cartEditStore(t, "updateCartItems")
+		res := handleMagentoPublicUpdateCartItem(gqlArgs(t, stub.srv.URL, map[string]interface{}{"cart_id": "cart-1", "sku": "NOPE", "qty": 1}))
+		if !gqlIsError(res) || !strings.Contains(gqlResultText(res), "not in the cart") {
+			t.Fatalf("got %s", gqlResultText(res))
+		}
+		for _, c := range stub.all() {
+			if strings.Contains(c.Query, "updateCartItems") {
+				t.Fatalf("cart must not be changed")
+			}
+		}
+	})
+	t.Run("missing_cart_id_or_sku_is_an_error", func(t *testing.T) {
+		stub := cartEditStore(t, "updateCartItems")
+		for _, a := range []map[string]interface{}{{"sku": "WF-SK-013", "qty": 1}, {"cart_id": "cart-1", "qty": 1}} {
+			if res := handleMagentoPublicUpdateCartItem(gqlArgs(t, stub.srv.URL, a)); !gqlIsError(res) {
+				t.Fatalf("expected error for %v", a)
+			}
+		}
+		if len(stub.all()) != 0 {
+			t.Fatalf("store must not be called")
+		}
+	})
+}
+
+func TestPublicRemoveCartItem(t *testing.T) {
+	t.Run("removes_the_line_with_that_sku", func(t *testing.T) {
+		stub := cartEditStore(t, "removeItemFromCart")
+		out := gqlDecode(t, handleMagentoPublicRemoveCartItem(gqlArgs(t, stub.srv.URL, map[string]interface{}{"cart_id": "cart-1", "sku": "WF-SK-013"})))
+		in := lastCall(t, stub, "removeItemFromCart").Variables["input"].(map[string]interface{})
+		if in["cart_id"] != "cart-1" || in["cart_item_uid"] != "Nw==" {
+			t.Fatalf("input = %v", in)
+		}
+		card, _ := out["card"].(map[string]interface{})
+		if card == nil || len(card["items"].([]interface{})) != 1 {
+			t.Fatalf("card = %v", out["card"])
+		}
+	})
+	t.Run("sku_not_in_cart_is_an_error_and_changes_nothing", func(t *testing.T) {
+		stub := cartEditStore(t, "removeItemFromCart")
+		res := handleMagentoPublicRemoveCartItem(gqlArgs(t, stub.srv.URL, map[string]interface{}{"cart_id": "cart-1", "sku": "NOPE"}))
+		if !gqlIsError(res) {
+			t.Fatalf("expected error, got %s", gqlResultText(res))
+		}
+		for _, c := range stub.all() {
+			if strings.Contains(c.Query, "removeItemFromCart") {
+				t.Fatalf("cart must not be changed")
+			}
+		}
+	})
+	t.Run("unknown_cart_is_an_error", func(t *testing.T) {
+		stub := newGQLStub(t, gqlFixed(`{"data":{"cart":null}}`))
+		res := handleMagentoPublicRemoveCartItem(gqlArgs(t, stub.srv.URL, map[string]interface{}{"cart_id": "zzz", "sku": "WF-SK-013"}))
+		if !gqlIsError(res) {
+			t.Fatalf("expected error, got %s", gqlResultText(res))
+		}
+	})
 }
 
 func TestPublicAddToCartCartHandling(t *testing.T) {

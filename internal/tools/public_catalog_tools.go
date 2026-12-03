@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -76,10 +77,33 @@ func registerPublicCatalogTools(add toolAdder) {
 		publicProps(map[string]interface{}{
 			"sku":     map[string]interface{}{"type": "string", "description": "REQUIRED. Product SKU to add, copied exactly from the product, e.g. \"WF-SK-013\""},
 			"cart_id": map[string]interface{}{"type": "string", "description": "Existing guest cart ID. Omit to create a new cart automatically."},
-			"qty":     map[string]interface{}{"type": "number", "description": "Quantity to add (default 1)"},
+			"qty":     map[string]interface{}{"type": "integer", "description": "Quantity to add: a whole number of at least 1. Omit it when the shopper gave no number (default 1). Never send 0 or a negative number; to lower a quantity or remove a product use the update/remove cart item tools."},
 		}),
 		[]string{"sku"},
 		handleMagentoPublicAddToCart,
+	)
+
+	add(
+		"magento_external_public_update_cart_item",
+		"Change the quantity of a product already in a guest cart. Pass `cart_id`, the product `sku` as shown in the cart and the new total `qty` (whole number, at least 1). To remove the product use magento_external_public_remove_cart_item. Returns the updated cart and a `card` to show with a cart_view block.",
+		publicProps(map[string]interface{}{
+			"cart_id": map[string]interface{}{"type": "string", "description": "REQUIRED. Guest cart ID returned when the cart was created"},
+			"sku":     map[string]interface{}{"type": "string", "description": "REQUIRED. SKU of the cart item to change, copied from the cart"},
+			"qty":     map[string]interface{}{"type": "integer", "description": "REQUIRED. New total quantity of that item, a whole number of at least 1. E.g. the cart holds 3 and the shopper wants one less: qty 2."},
+		}),
+		[]string{"cart_id", "sku", "qty"},
+		handleMagentoPublicUpdateCartItem,
+	)
+
+	add(
+		"magento_external_public_remove_cart_item",
+		"Remove a product from a guest cart. Pass `cart_id` and the product `sku` as shown in the cart. Returns the updated cart and a `card` to show with a cart_view block.",
+		publicProps(map[string]interface{}{
+			"cart_id": map[string]interface{}{"type": "string", "description": "REQUIRED. Guest cart ID returned when the cart was created"},
+			"sku":     map[string]interface{}{"type": "string", "description": "REQUIRED. SKU of the cart item to remove, copied from the cart"},
+		}),
+		[]string{"cart_id", "sku"},
+		handleMagentoPublicRemoveCartItem,
 	)
 
 	add(
@@ -863,9 +887,9 @@ func handleMagentoPublicAddToCart(args json.RawMessage) map[string]interface{} {
 	if sku == "" {
 		return mcp.ToolResultError("sku is required: retry with {\"sku\": \"<product SKU>\"}")
 	}
-	qty := floatArg(m, "qty", 1)
-	if qty <= 0 {
-		qty = 1
+	qty, err := wholeQtyArg(m, "qty", 1)
+	if err != nil {
+		return mcp.ToolResultError(err.Error())
 	}
 
 	cartID := strArg(m, "cart_id")
@@ -1305,4 +1329,214 @@ func enrichGraphQLProductsResponse(resp map[string]interface{}, baseURL string) 
 			enrichGraphQLProductItem(itemMap, baseURL)
 		}
 	}
+}
+
+// wholeQtyArg reads a quantity that must be a whole number of at least 1.
+// A missing value (or null) means def; anything else that is not such a
+// number is rejected so a cart is never changed by a guessed quantity.
+func wholeQtyArg(m map[string]interface{}, key string, def int) (int, error) {
+	bad := fmt.Errorf("%s must be a whole number of at least 1: omit %s to use %d, or ask the shopper how many", key, key, def)
+	v, ok := m[key]
+	if !ok || v == nil {
+		return def, nil
+	}
+	var f float64
+	switch t := v.(type) {
+	case float64:
+		f = t
+	case int:
+		f = float64(t)
+	case json.Number:
+		n, err := t.Float64()
+		if err != nil {
+			return 0, bad
+		}
+		f = n
+	case string:
+		if _, err := fmt.Sscanf(strings.TrimSpace(t), "%g", &f); err != nil {
+			return 0, bad
+		}
+	default:
+		return 0, bad
+	}
+	if f < 1 || f != float64(int(f)) || f > 100000 {
+		return 0, bad
+	}
+	return int(f), nil
+}
+
+const cartItemsFields = `
+		id
+		total_quantity
+		items {
+			id
+			quantity
+			product {
+				sku
+				name
+				small_image {
+					url
+				}
+			}
+			prices {
+				price {
+					value
+					currency
+				}
+			}
+		}
+		prices {
+			grand_total {
+				value
+				currency
+			}
+		}`
+
+// cartItemUID is how Magento names a cart item in GraphQL: the base64 of its id.
+func cartItemUID(id string) string {
+	return base64.StdEncoding.EncodeToString([]byte(id))
+}
+
+func fetchCart(client *magento.GraphQLClient, cartID string) (map[string]interface{}, error) {
+	c, cancel := ctx()
+	defer cancel()
+	data, err := client.Query(c, `query GetCart($cartId: String!) { cart(cart_id: $cartId) {`+cartItemsFields+`} }`, map[string]interface{}{"cartId": cartID})
+	if err != nil {
+		return nil, err
+	}
+	var resp struct {
+		Cart map[string]interface{} `json:"cart"`
+	}
+	if err := json.Unmarshal(data, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Cart == nil {
+		return nil, fmt.Errorf("cart not found: use the cart_id returned when the cart was created")
+	}
+	return resp.Cart, nil
+}
+
+// cartItemIDBySKU finds the cart line holding sku. Variant lines carry the
+// variant SKU, so the match is case-insensitive on the SKU as the cart shows it.
+func cartItemIDBySKU(cart map[string]interface{}, sku string) (string, bool) {
+	items, _ := cart["items"].([]interface{})
+	for _, raw := range items {
+		it, _ := raw.(map[string]interface{})
+		product, _ := it["product"].(map[string]interface{})
+		got, _ := product["sku"].(string)
+		if strings.EqualFold(strings.TrimSpace(got), strings.TrimSpace(sku)) {
+			id := fmt.Sprint(it["id"])
+			return id, id != "" && id != "<nil>"
+		}
+	}
+	return "", false
+}
+
+func cartChangeResult(cartID string, cart map[string]interface{}, userErrors []map[string]interface{}) map[string]interface{} {
+	result := map[string]interface{}{"cart_id": cartID, "cart": cart}
+	if card := cartViewCard(cart); card != nil {
+		result["card"] = card
+	}
+	if len(userErrors) > 0 {
+		result["user_errors"] = userErrors
+	}
+	return result
+}
+
+func cartLineArgs(args json.RawMessage) (*magento.GraphQLClient, map[string]interface{}, string, string, string, map[string]interface{}) {
+	client, m, err := graphqlClientFrom(args)
+	if err != nil {
+		return nil, nil, "", "", "", mcp.ToolResultError(err.Error())
+	}
+	cartID := strArg(m, "cart_id")
+	if cartID == "" {
+		return nil, nil, "", "", "", mcp.ToolResultError("cart_id is required: retry with {\"cart_id\": \"...\"} from magento_external_public_add_to_cart")
+	}
+	sku := strArg(m, "sku")
+	if sku == "" {
+		return nil, nil, "", "", "", mcp.ToolResultError("sku is required: retry with the SKU of the cart item, as magento_external_public_get_cart shows it")
+	}
+	cart, err := fetchCart(client, cartID)
+	if err != nil {
+		return nil, nil, "", "", "", mcp.ToolResultError(err.Error())
+	}
+	itemID, ok := cartItemIDBySKU(cart, sku)
+	if !ok {
+		return nil, nil, "", "", "", mcp.ToolResultError("product " + sku + " is not in the cart: nothing was changed")
+	}
+	return client, m, cartID, sku, itemID, nil
+}
+
+func handleMagentoPublicUpdateCartItem(args json.RawMessage) map[string]interface{} {
+	client, m, cartID, _, itemID, errRes := cartLineArgs(args)
+	if errRes != nil {
+		return errRes
+	}
+	if v, ok := m["qty"]; !ok || v == nil {
+		return mcp.ToolResultError("qty is required: the new total quantity, a whole number of at least 1")
+	}
+	qty, err := wholeQtyArg(m, "qty", 1)
+	if err != nil {
+		return mcp.ToolResultError(err.Error())
+	}
+
+	mutation := `mutation UpdateCartItems($input: UpdateCartItemsInput) {
+		updateCartItems(input: $input) {
+			cart {` + cartItemsFields + `
+			}
+		}
+	}`
+	variables := map[string]interface{}{
+		"input": map[string]interface{}{
+			"cart_id":    cartID,
+			"cart_items": []map[string]interface{}{{"cart_item_uid": cartItemUID(itemID), "quantity": qty}},
+		},
+	}
+	c, cancel := ctx()
+	defer cancel()
+	data, err := client.Query(c, mutation, variables)
+	if err != nil {
+		return mcp.ToolResultError(err.Error())
+	}
+	var resp struct {
+		UpdateCartItems struct {
+			Cart map[string]interface{} `json:"cart"`
+		} `json:"updateCartItems"`
+	}
+	if err := json.Unmarshal(data, &resp); err != nil {
+		return rawResult(data)
+	}
+	return jsonResult(cartChangeResult(cartID, resp.UpdateCartItems.Cart, nil))
+}
+
+func handleMagentoPublicRemoveCartItem(args json.RawMessage) map[string]interface{} {
+	client, _, cartID, _, itemID, errRes := cartLineArgs(args)
+	if errRes != nil {
+		return errRes
+	}
+
+	mutation := `mutation RemoveCartItem($input: RemoveItemFromCartInput) {
+		removeItemFromCart(input: $input) {
+			cart {` + cartItemsFields + `
+			}
+		}
+	}`
+	variables := map[string]interface{}{
+		"input": map[string]interface{}{"cart_id": cartID, "cart_item_uid": cartItemUID(itemID)},
+	}
+	c, cancel := ctx()
+	defer cancel()
+	data, err := client.Query(c, mutation, variables)
+	if err != nil {
+		return mcp.ToolResultError(err.Error())
+	}
+	var resp struct {
+		RemoveItemFromCart struct {
+			Cart map[string]interface{} `json:"cart"`
+		} `json:"removeItemFromCart"`
+	}
+	if err := json.Unmarshal(data, &resp); err != nil {
+		return rawResult(data)
+	}
+	return jsonResult(cartChangeResult(cartID, resp.RemoveItemFromCart.Cart, nil))
 }
