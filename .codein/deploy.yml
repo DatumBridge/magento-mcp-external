@@ -9,7 +9,5 @@ app:
     MAGENTO_MCP_PORT: "8012"
     MAGENTO_MCP_ALLOWED_ORIGINS: "*"
     LOG_LEVEL: INFO
-test:
-  command: go test ./...
 resources:
   memory: 128m

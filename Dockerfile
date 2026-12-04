@@ -6,6 +6,7 @@ RUN go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY registry_docs/ ./registry_docs/
+RUN CGO_ENABLED=0 go test ./...
 RUN CGO_ENABLED=0 go build -o /magento-mcp ./cmd/api
 
 FROM alpine:3.21
