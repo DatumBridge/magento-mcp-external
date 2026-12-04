@@ -15,10 +15,12 @@ import (
 func registerPublicCatalogTools(add toolAdder) {
 	add(
 		"magento_external_public_search_products",
-		"Search and list products for guest shoppers without authentication via Magento GraphQL. Supports keyword search, category filter, price range, and returns product attributes with website stock status (IN_STOCK / OUT_OF_STOCK). Always pass `search` with the product-type keyword from the shopper's message (e.g. {\"search\": \"blazer\"}) and put descriptive words in `style` (e.g. {\"search\": \"set chân váy\", \"style\": \"duyên dáng\"}). If no product matches every word, the tool retries with the product-type keywords and reports it in `search_meta`. `search` may be empty only when category_id or a price filter is given. To view one product whose SKU is known, call magento_external_public_get_product instead.",
+		"Search and list products for guest shoppers without authentication via Magento GraphQL. Supports keyword search, category filter, price range, and returns product attributes with website stock status (IN_STOCK / OUT_OF_STOCK). Always pass `search` with the product-type keyword from the shopper's message (e.g. {\"search\": \"blazer\"}) and put descriptive words in `style` (e.g. {\"search\": \"set chân váy\", \"style\": \"duyên dáng\"}). When the shopper names a color or size, pass it in `color` / `size` (e.g. {\"search\": \"đầm\", \"color\": \"đen\"}): the result then lists the matching child variants (color, size, stock, `variantSku`) instead of only parent products. If no product matches every word, the tool retries with the product-type keywords and reports it in `search_meta`. `search` may be empty only when category_id or a price filter is given. To view one product whose SKU is known, call magento_external_public_get_product instead.",
 		publicProps(map[string]interface{}{
-			"search":       map[string]interface{}{"type": "string", "description": "REQUIRED. Product-type keyword only (noun), e.g. \"blazer\", \"chân váy\", \"set chân váy\", \"sơ mi\". Magento requires EVERY word to match, so put adjectives/occasions (duyên dáng, thanh lịch, đi làm, màu...) in `style`, not here: \"set chân váy duyên dáng\" → {\"search\": \"set chân váy\", \"style\": \"duyên dáng\"}. Never omit this field. Pass \"\" only when filtering purely by category_id or price."},
-			"style":        map[string]interface{}{"type": "string", "description": "Optional descriptive words (style, occasion, color, material) such as \"duyên dáng\", \"đi làm\", \"thanh lịch\". They are matched against product name and description; matching items are listed first and flagged matches_style=true."},
+			"search":       map[string]interface{}{"type": "string", "description": "REQUIRED. Product-type keyword only (noun), e.g. \"blazer\", \"chân váy\", \"set chân váy\", \"sơ mi\". Magento requires EVERY word to match, so put adjectives/occasions (duyên dáng, thanh lịch, đi làm...) in `style` and colors/sizes in `color`/`size`, not here: \"set chân váy duyên dáng\" → {\"search\": \"set chân váy\", \"style\": \"duyên dáng\"}. Never omit this field. Pass \"\" only when filtering purely by category_id or price."},
+			"style":        map[string]interface{}{"type": "string", "description": "Optional descriptive words (style, occasion, material; use `color` / `size` for those) such as \"duyên dáng\", \"đi làm\", \"thanh lịch\". They are matched against product name and description; matching items are listed first and flagged matches_style=true."},
+			"color":        map[string]interface{}{"type": "string", "description": "Optional. Color the shopper asked for, e.g. \"đen\" or \"Hồng đất\" (up to 3 values separated by comma or \"hoặc\"). Keep `search` as the product type only and put the color here, not in `search` or `style`. With `color` and/or `size` each item is one color of a parent product, listing only the matching children (`variants`, `variantSku`, `inStock`). Without both, the tool returns parent products only."},
+			"size":         map[string]interface{}{"type": "string", "description": "Optional. Size the shopper asked for, e.g. \"S\", \"size M\", \"free size\", \"38\" (up to 3 values). Same behavior as `color`: items list only the matching sizes, with their colors."},
 			"category_id":  map[string]interface{}{"type": "string", "description": "Filter by Magento category ID"},
 			"price_from":   map[string]interface{}{"type": "number", "description": "Minimum price filter"},
 			"price_to":     map[string]interface{}{"type": "number", "description": "Maximum price filter"},
@@ -76,7 +78,7 @@ func registerPublicCatalogTools(add toolAdder) {
 		"magento_external_public_add_to_cart",
 		"Add a product to a guest cart without authentication via Magento GraphQL. Always pass the product `sku`. Pass `cart_id` to add to an existing cart; when omitted a new guest cart is created and its cart_id is returned.",
 		publicProps(map[string]interface{}{
-			"sku":     map[string]interface{}{"type": "string", "description": "REQUIRED. SKU of the exact item to add. For a product with colors/sizes, pass the child SKU of the chosen color and size, taken from magento_external_public_get_product `variants[].product.sku` (e.g. \"WF-ST-008-BLK-S\"); the parent SKU (e.g. \"WF-ST-008\") is rejected with \"You need to choose options for your item\". For a product without options, pass its own SKU. Never build a SKU by hand or send a placeholder such as {{...}} or ${...}: the value must be copied from the `variant_skus` result of get_product that you already received; a placeholder is refused with a tool error and no cart is created."},
+			"sku":     map[string]interface{}{"type": "string", "description": "REQUIRED. SKU of the exact item to add. For a product with colors/sizes, pass the child SKU of the chosen color and size, taken from `variantSku` (or `variants[].sku`) of magento_external_public_search_products when it was searched with color/size, or from magento_external_public_get_product `variants[].product.sku` (e.g. \"WF-ST-008-BLK-S\"); the parent SKU (e.g. \"WF-ST-008\") is rejected with \"You need to choose options for your item\". For a product without options, pass its own SKU. Never build a SKU by hand or send a placeholder such as {{...}} or ${...}: the value must be copied from a search_products or get_product (`variant_skus`) result that you already received; a placeholder is refused with a tool error and no cart is created."},
 			"cart_id": map[string]interface{}{"type": "string", "description": "Existing guest cart ID copied from an earlier add_to_cart or create_cart result, e.g. \"hI7SjzOgLImfHKKjdEqCsbWpYP9kTRWk\". Omit only when there is no cart yet: a new one is created and its cart_id is returned."},
 			"qty":     map[string]interface{}{"type": "integer", "description": "Quantity to add: a whole number of at least 1. Omit it when the shopper gave no number (default 1). Never send 0 or a negative number; to lower a quantity or remove a product use the update/remove cart item tools."},
 		}),
@@ -132,6 +134,11 @@ func handleMagentoPublicSearchProducts(args json.RawMessage) map[string]interfac
 	if pageSize <= 0 || pageSize > 50 {
 		pageSize = 20
 	}
+	vfilter := newVariantFilter(strArg(m, "color"), strArg(m, "size"))
+	parentSize := pageSize
+	if vfilter.active() {
+		parentSize = maxVariantParents
+	}
 	currentPage := intArg(m, "current_page", 1)
 	if currentPage <= 0 {
 		currentPage = 1
@@ -142,7 +149,7 @@ func handleMagentoPublicSearchProducts(args json.RawMessage) map[string]interfac
 	}
 
 	variables := map[string]interface{}{
-		"pageSize":    pageSize,
+		"pageSize":    parentSize,
 		"currentPage": currentPage,
 	}
 	if search != "" {
@@ -172,6 +179,13 @@ func handleMagentoPublicSearchProducts(args json.RawMessage) map[string]interfac
 		return mcp.ToolResultError(err.Error())
 	}
 	if search == "" {
+		if vfilter.active() {
+			meta := map[string]interface{}{}
+			applyVariantFilter(client, resp, meta, vfilter, pageSize, parentSize, currentPage)
+			resp["search_meta"] = meta
+			return compactJSONResult(resp)
+		}
+		addInStock(resp)
 		return jsonResult(resp)
 	}
 
@@ -195,8 +209,14 @@ func handleMagentoPublicSearchProducts(args json.RawMessage) map[string]interfac
 	// Without relaxation every item already matched all words of `search`;
 	// only an explicit `style` still needs ranking then.
 	if len(plan.styleTerms) > 0 && productsTotal(resp) > 0 && (meta["relaxed"] == true || style != "") {
-		resp = applyStyleRanking(client, resp, meta, plan.styleTerms, filter, pageSize, currentPage)
+		resp = applyStyleRanking(client, resp, meta, plan.styleTerms, filter, parentSize, currentPage)
 	}
+	if vfilter.active() {
+		applyVariantFilter(client, resp, meta, vfilter, pageSize, parentSize, currentPage)
+		resp["search_meta"] = meta
+		return compactJSONResult(resp)
+	}
+	addInStock(resp)
 	resp["search_meta"] = meta
 	return jsonResult(resp)
 }
