@@ -123,16 +123,17 @@ func TestExchangeOptions_singleItemCard(t *testing.T) {
 	}
 }
 
-func TestCreateExchange_requiresConfirmation(t *testing.T) {
+func TestCreateExchange_defaultsToBeforePacking(t *testing.T) {
 	s := newStoreStub(t)
+	s.bodies[exchangeCreatePath] = `{"success":true,"request":{"request_number":"EX000002","status":"created"}}`
 	out := resultJSON(t, handleMagentoPublicCreateExchange(s.args(map[string]interface{}{
-		"order_access_token": "t", "new_size": "L", "method": "at_delivery",
+		"order_access_token": "t", "new_size": "L",
 	})))
-	if out["error_code"] != "confirmation_required" {
+	if out["success"] != true {
 		t.Fatalf("out = %+v", out)
 	}
-	if _, called := s.calls[exchangeCreatePath]; called {
-		t.Fatal("store must not be called before the shopper confirms")
+	if got := s.calls[exchangeCreatePath]; got["method"] != "before_packing" {
+		t.Fatalf("store got %+v", got)
 	}
 }
 
@@ -141,13 +142,13 @@ func TestCreateExchange_success(t *testing.T) {
 	s.bodies[exchangeCreatePath] = `{"success":true,"message":"Đã tạo yêu cầu đổi size #EX000001.",
 		"request":{"request_number":"EX000001","status":"created","timeline":[{"key":"created","status":"current"}]}}`
 	out := resultJSON(t, handleMagentoPublicCreateExchange(s.args(map[string]interface{}{
-		"order_access_token": "t", "new_size": "L", "method": "return_ship", "confirm_unused": true, "note": "rộng",
+		"order_access_token": "t", "new_size": "L", "method": "before_packing", "note": "rộng",
 	})))
 	if out["card"].(map[string]interface{})["request_number"] != "EX000001" {
 		t.Fatalf("out = %+v", out)
 	}
 	got := s.calls[exchangeCreatePath]
-	if got["new_size"] != "L" || got["method"] != "return_ship" || got["note"] != "rộng" {
+	if got["new_size"] != "L" || got["method"] != "before_packing" || got["note"] != "rộng" {
 		t.Fatalf("store got %+v", got)
 	}
 }
@@ -212,10 +213,10 @@ func TestCreateTicket_cardCarriesUpload(t *testing.T) {
 	}
 }
 
-func TestCreateTicket_requiresCategoryAndDescription(t *testing.T) {
-	res := handleMagentoPublicCreateTicket(json.RawMessage(`{"order_access_token":"dbo1.x","category":"defective","store_url":"https://x.test"}`))
+func TestCreateTicket_requiresCategory(t *testing.T) {
+	res := handleMagentoPublicCreateTicket(json.RawMessage(`{"order_access_token":"dbo1.x","store_url":"https://x.test"}`))
 	if isErr, _ := res["isError"].(bool); !isErr {
-		t.Fatal("expected error without description")
+		t.Fatal("expected error without category")
 	}
 }
 
