@@ -15,8 +15,10 @@ const (
 func registerPublicExchangeTools(add toolAdder) {
 	add(
 		"magento_external_public_get_exchange_options",
-		"Size exchange step 1, for an order the shopper verified with magento_external_public_lookup_order. "+
-			"Returns the sizes of the same product and colour (with stock), the exchange methods (at delivery / return and exchange) and the brand's exchange conditions with pass/fail for this item. "+
+		"Size exchange BEFORE PACKING, step 1, for an order the shopper verified with magento_external_public_lookup_order. "+
+			"Only orders that are pending, unpaid and not packed yet can change size (lookup `is_editable`); the warehouse then packs the new size instead. "+
+			"If the shopper already received the goods, do not use this tool: create a ticket with magento_external_public_create_ticket, category exchange. "+
+			"Returns the sizes of the same product and colour (with stock), the exchange method (before_packing, with `available` and a `note` when it is not possible) and the exchange conditions with pass/fail for this item. "+
 			"If the order has several products and the shopper did not say which one, pass nothing: the result lists `items` so you can ask. "+
 			"Show the result by copying `card` verbatim inside a ```exchange_options ... ``` block.",
 		publicProps(map[string]interface{}{
@@ -29,8 +31,8 @@ func registerPublicExchangeTools(add toolAdder) {
 
 	add(
 		"magento_external_public_create_exchange",
-		"Size exchange step 2: create the exchange request after the shopper chose the new size and the method. "+
-			"Only call when the shopper confirmed the item is unused with tags on (`confirm_unused: true`). "+
+		"Size exchange BEFORE PACKING, step 2: create the exchange request after the shopper chose the new size. "+
+			"Only for orders that are pending, unpaid and not packed yet; a paid order can only be canceled (magento_external_public_create_ticket, category cancel). "+
 			"Show the result by copying `card` verbatim inside a ```exchange_request ... ``` block, and tell the shopper the request number.",
 		publicProps(map[string]interface{}{
 			"order_access_token": map[string]interface{}{"type": "string", "description": tokenParamDesc},
@@ -38,20 +40,19 @@ func registerPublicExchangeTools(add toolAdder) {
 			"new_size":           map[string]interface{}{"type": "string", "description": "REQUIRED. New size label from the options, e.g. \"L\"."},
 			"method": map[string]interface{}{
 				"type":        "string",
-				"description": "REQUIRED. at_delivery = exchange when the parcel arrives (only before delivery, if the shipper supports it); return_ship = send the item back and receive the new size.",
-				"enum":        []interface{}{"at_delivery", "return_ship"},
+				"description": "Optional. Always before_packing (the warehouse packs the new size instead of the old one); omit it.",
+				"enum":        []interface{}{"before_packing"},
 			},
-			"confirm_unused": map[string]interface{}{"type": "boolean", "description": "REQUIRED true: the shopper confirmed the item is unused with tags on."},
-			"note":           map[string]interface{}{"type": "string", "description": "Optional note from the shopper, e.g. \"Áo hơi rộng\"."},
+			"note": map[string]interface{}{"type": "string", "description": "Optional note from the shopper, e.g. \"Áo hơi rộng\"."},
 		}),
-		[]string{"order_access_token", "new_size", "method", "confirm_unused"},
+		[]string{"order_access_token", "new_size"},
 		handleMagentoPublicCreateExchange,
 	)
 
 	add(
 		"magento_external_public_get_exchange_status",
 		"List the size exchange requests of an order the shopper verified with magento_external_public_lookup_order, with each request's progress "+
-			"(Đã tạo yêu cầu → Đang kiểm tra → Chờ nhận hàng → Đổi size thành công). "+
+			"(Đã tạo yêu cầu → Đang kiểm tra → Đổi size thành công; older requests may still show Chờ nhận hàng). "+
 			"Show the most relevant request by copying its `cards` entry verbatim inside a ```exchange_request ... ``` block.",
 		publicProps(map[string]interface{}{
 			"order_access_token": map[string]interface{}{"type": "string", "description": tokenParamDesc},
@@ -116,17 +117,13 @@ func handleMagentoPublicCreateExchange(args json.RawMessage) map[string]interfac
 	if token == "" {
 		return mcp.ToolResultError("order_access_token is required: verify the order with magento_external_public_lookup_order first")
 	}
-	if !boolArg(m, "confirm_unused", false) {
-		return jsonResult(map[string]interface{}{
-			"success":    false,
-			"error_code": "confirmation_required",
-			"message":    "Bạn vui lòng xác nhận sản phẩm còn nguyên tem, chưa qua sử dụng để tạo yêu cầu đổi size.",
-			"next_step":  "Ask the shopper to confirm the item is unused with tags on, then call again with confirm_unused=true.",
-		})
+	newSize := strArg(m, "new_size")
+	if newSize == "" {
+		return mcp.ToolResultError("new_size is required")
 	}
-	newSize, method := strArg(m, "new_size"), strArg(m, "method")
-	if newSize == "" || method == "" {
-		return mcp.ToolResultError("new_size and method (at_delivery or return_ship) are required")
+	method := strArg(m, "method")
+	if method == "" {
+		method = "before_packing"
 	}
 
 	resp, errResult := callOrderEndpoint(args, exchangeCreatePath, map[string]interface{}{

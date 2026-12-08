@@ -22,7 +22,10 @@ func registerPublicOrderTools(add toolAdder) {
 	add(
 		"magento_external_public_lookup_order",
 		"Look up a shopper's order without any store token. The shopper must give the order number AND the email or phone number used on that order; ask for whichever is missing before calling. "+
-			"Returns status, items (size/color), delivery timeline (Đã xác nhận → Đang đóng gói → Đang giao → Dự kiến đến), estimated delivery date, tracking numbers, the delivery address, and whether the address can still be changed. "+
+			"Returns status, items (size/color), delivery timeline (Đã xác nhận → Đang đóng gói → Đang giao → Dự kiến đến), estimated delivery date, tracking numbers, the delivery address, and what the order still allows: "+
+			"`is_editable` (size or delivery info can still change: pending, unpaid, not packed) with `edit_block_reason`, `can_change_address`, `is_paid`, `can_cancel` (not shipped, not canceled) with `cancel_block_reason`, `is_shipped`, `is_delivered`. "+
+			"Only suggest what the order allows: change size or address only when `is_editable`; cancel (ticket category cancel) only when `can_cancel`; return or exchange after delivery (ticket categories return, exchange) only when `is_delivered`. "+
+			"Otherwise tell the shopper the matching reason and offer another option or staff help. "+
 			"Show the result by copying the `card` field verbatim, as JSON, inside a ```order_status ... ``` block, then add one or two sentences. "+
 			"Keep `order_access_token` for follow-up actions on this order; never show it to the shopper. "+
 			"If `verified` is false, relay `message` politely and do not reveal whether the order exists.",
@@ -37,7 +40,7 @@ func registerPublicOrderTools(add toolAdder) {
 	add(
 		"magento_external_public_update_delivery",
 		"Change the delivery address and/or add a delivery note for an order the shopper already verified with magento_external_public_lookup_order. "+
-			"The address can only change before the warehouse starts packing (lookup `can_change_address`). Order cancellation is not supported. "+
+			"The address and delivery note can only change while the order is pending, unpaid and not packed (lookup `can_change_address`); otherwise read `change_address_reason` to the shopper. To cancel an order, create a ticket with category cancel. "+
 			"Before changing the address, read the full new address back to the shopper and get a yes, unless they submitted it from the chat form. "+
 			"On success, show the updated order by copying `card` verbatim inside a ```order_status ... ``` block.",
 		publicProps(map[string]interface{}{
@@ -204,6 +207,17 @@ func orderStatusCard(order map[string]interface{}) map[string]interface{} {
 		"estimated_delivery": order["estimated_delivery"],
 		"tracking":           order["tracking"],
 		"can_change_address": order["can_change_address"],
+		"is_editable":        order["is_editable"],
+		"is_paid":            order["is_paid"],
+		"can_cancel":         order["can_cancel"],
+		"is_shipped":         order["is_shipped"],
+		"is_delivered":       order["is_delivered"],
+	}
+	if reason := order["edit_block_reason"]; reason != nil {
+		card["edit_block_reason"] = reason
+	}
+	if reason := order["cancel_block_reason"]; reason != nil {
+		card["cancel_block_reason"] = reason
 	}
 	if reason := order["change_address_reason"]; reason != nil {
 		card["change_address_reason"] = reason

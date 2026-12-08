@@ -41,7 +41,7 @@ var toolOutputs = map[string]string{
 	"magento_external_public_my_orders":            "total_count, orders, card",
 	"magento_external_public_my_order_detail":      "order, card, order_access_token, token_expires_at",
 	"magento_external_public_get_ticket_options":   "card, existing_tickets",
-	"magento_external_public_create_ticket":        "ticket, card",
+	"magento_external_public_create_ticket":        "ticket, card, photos_required",
 	"magento_external_public_get_ticket_status":    "count, cards",
 	// Orders
 	"magento_external_list_orders":          "items, total_count",
@@ -205,6 +205,9 @@ var toolParamRelated = map[string]map[string]relatedMeta{
 		"order_access_token": {tool: lookupOrder, field: "order_access_token"},
 		"category":           {tool: "magento_external_public_get_ticket_options", field: "card.categories[].value"},
 		"item":               {tool: "magento_external_public_get_ticket_options", field: "card.items[].sku"},
+		"qty":                {tool: "magento_external_public_get_ticket_options", field: "card.items[].returnable_qty"},
+		"reason":             {tool: "magento_external_public_get_ticket_options", field: "card.return_reasons[].value"},
+		"new_size":           {tool: "magento_external_public_get_exchange_options", field: "card.sizes[].label"},
 	},
 	"magento_external_public_get_ticket_status": {
 		"order_access_token": {tool: lookupOrder, field: "order_access_token"},

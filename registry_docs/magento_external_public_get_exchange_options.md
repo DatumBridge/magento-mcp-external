@@ -1,6 +1,6 @@
 # magento_external_public_get_exchange_options
 
-Size exchange, step 1. For a verified order line, returns the sizes of the same product and colour with stock, the exchange methods and the brand's exchange conditions evaluated for this item. Calls `POST {store}/weaver/exchange/options` (module `DatumBridge_Chatbot`).
+Size exchange before packing, step 1. Only for orders that are pending, unpaid and not packed yet. For a verified order line, returns the sizes of the same product and colour with stock, the exchange method (`before_packing`) and the exchange conditions (`order_status`, `full_price`, `once`) evaluated for this item. Calls `POST {store}/weaver/exchange/options` (module `DatumBridge_Chatbot`).
 
 ## Audience
 
@@ -15,8 +15,7 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 - Verify the order first with `magento_external_public_lookup_order` and reuse its `order_access_token`.
 - If the result has `need_item: true`, ask which product to exchange and call again with `item`.
 - Copy `card` verbatim inside a ```` ```exchange_options ```` block. Explain any condition with `status: "fail"`.
-- The condition "còn nguyên tem, chưa qua sử dụng" has `status: "confirm"`: the shopper must confirm it before `magento_external_public_create_exchange`.
-- Method `at_delivery` is available only before the parcel is delivered.
+- Size exchange is only possible before packing. When the method has `available: false`, read its `note` to the shopper. If the shopper already received the goods, use `magento_external_public_create_ticket` with category `exchange` (the `sizes` list can be reused for `new_size`).
 
 ## When to call
 
@@ -37,8 +36,8 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 | `success` | true | `false` when the call failed or the item cannot be handled; then read `message` and `error_code`. |
 | `eligible` | true | Every checkable condition passes and other sizes exist |
 | `card.sizes` | [{"label":"L","sku":"BLZ-L-BE","in_stock":true,"current":false}] | Sizes in the same colour |
-| `card.methods` | [{"value":"at_delivery","available":true}] | Exchange methods |
-| `card.conditions` | [{"label":"Trong vòng 7 ngày kể từ ngày nhận hàng","status":"pass"}] | Policy checklist: pass, fail or confirm |
+| `card.methods` | [{"value":"before_packing","available":true,"note":null}] | Only before_packing; `note` holds the reason when not available |
+| `card.conditions` | [{"key":"order_status","status":"pass"}] | Checklist: order_status, full_price, once; pass or fail |
 
 ## Error codes
 
@@ -53,5 +52,5 @@ The `error_code` values above come back inside a normal result (`success: false`
 ## Cases
 
 1. One-product order → card with sizes S/M/L/XL, current size marked, out-of-stock sizes disabled.
-2. Delivered 10 days ago with a 7-day window → `eligible: false`, window condition fails.
+2. Order already packed or paid → `eligible: false`, `order_status` fails.
 3. Two-product order without `item` → `need_item: true` → ask the shopper.
