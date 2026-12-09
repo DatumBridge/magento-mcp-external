@@ -21,7 +21,7 @@ This tool is public and does not require authentication or API keys.
 - An item with `inStock: false` is out of stock: show it as "Hết hàng" and never offer to add it to the cart. Use `variantSku` as `sku` for `magento_external_public_add_to_cart`.
 - Empty `items` with `color` / `size` means no match among the products checked (`variant_filter.parents_checked`), not that the shop does not sell it: offer `variant_filter.available_colors` / `available_sizes`, or the next page when `more_parents` is true.
 - If nothing matches every word, the tool retries with the product-type keywords and returns `search_meta.relaxed: true` with `search_used`. Tell the shopper these are the closest matches. Items with `matches_style: true` also match the descriptive words in their name or description; show them first.
-- Pass `search: ""` only when filtering purely by `category_id` or price; a call with no filter at all returns an error.
+- Pass `search: ""` only when filtering purely by `category` / `category_id` or price; a call with no filter at all returns an error.
 - Do not use this tool to view one product whose SKU is known (e.g. "Xem chi tiết ... (SKU: WF-TP-004)"); call `magento_external_public_get_product` with `sku` instead.
 
 ## When to call
@@ -32,11 +32,12 @@ A customer asks to find or explore products ("Tìm áo blazer", "Có váy nào d
 
 | Name | Required | Type | Sample | Related tool | Meaning |
 |---|---|---|---|---|---|
-| `search` | yes | string | `"blazer"` | — | Product-type keyword from the shopper's message, one noun phrase: `{"search": "chân váy"}`. Put adjectives and occasions in `style` and colors or sizes in `color` / `size`, not here. Pass `""` only together with `category_id` or a price filter. |
+| `search` | yes | string | `"blazer"` | — | Product-type keyword from the shopper's message, one noun phrase: `{"search": "chân váy"}`. Put adjectives and occasions in `style` and colors or sizes in `color` / `size`, not here. Pass `""` only together with `category` / `category_id` or a price filter. |
 | `color` | no | string | `"đen"` | — | Color the shopper asked for, up to 3 values separated by a comma or "hoặc", each at most 40 characters. Vietnamese and English names match ("đen" = "black"); a color also matches the first word of a compound label ("đỏ" matches "Đỏ rượu vang") when no label equals it. "đen" does not match "Trắng đen". With `color` or `size` each page checks at most 20 parent products. |
 | `size` | no | string | `"S"` | — | Size the shopper asked for, up to 3 values, such as `"S"`, `"size M"`, `"free size"`, `"38"`. Compared as a whole: `S` does not match `XS`; `XXL` equals `2XL`. |
 | `style` | no | string | `"duyên dáng"` | — | Descriptive words (style, occasion, material; colors and sizes go in `color` / `size`): `{"search": "set chân váy", "style": "duyên dáng"}`. Matching items come first with `matches_style: true`. |
-| `category_id` | no | string | `"20"` | `magento_external_public_list_categories` → `categoryList[].id` | Category ID as a string, copied from the category list. Never type a category name here. |
+| `category` | no | string | `"áo nữ"` | — | Category name as the store shows it or the shopper says it (`"áo nữ"`, `"Váy & Đầm"`, `"Luxury Designer Collection"`) or its url_path. The tool finds this store's category ID itself, so never guess IDs. No such category: the whole catalog is searched and `search_meta.category.available_categories` lists names to retry with. Category found but no product matches: the tool retries once without it and sets `search_meta.category_dropped`. |
+| `category_id` | no | string | `"20"` | `magento_external_public_list_categories` → `categoryList[].id` | Category ID of this store as a string, only when copied from the category list. IDs differ per store, so prefer `category`. When both are given, `category_id` wins. |
 | `price_from` | no | number | `200000` | — | Minimum price as a plain number in the store currency (VND): `200000`, not `"200.000đ"`. |
 | `price_to` | no | number | `1500000` | — | Maximum price as a plain number in the store currency (VND). With `color` or `size` the range applies to the parent price (lowest child price); a child can cost more. |
 | `page_size` | no | integer | `20` | — | Products per page, whole number 1–50. Omit to get 20; a value outside 1–50 falls back to 20. With `color` or `size` it is the maximum number of items returned. |
@@ -53,6 +54,8 @@ A customer asks to find or explore products ("Tìm áo blazer", "Có váy nào d
 | `products.items[].variants` | [{"sku": "WF-DR-007-BLK-S", "color": "Đen", "size": "S", "inStock": true}] | With `color` / `size` only: matching children, at most 12 |
 | `products.items[].matchedColors` | ["Đen", "Trắng"] | With `color` / `size` only: every color of the parent that has a matching child, at most 6 |
 | `search_meta.variant_filter` | {"color": ["đen"], "parents_checked": 20, "entries": 6, "more_parents": true} | With `color` / `size` only: what was checked, `skipped_simple`, `skipped_no_attribute`, `truncated`, `error` when the color/size lookup failed |
+| `search_meta.category` | {"requested":"áo nữ","resolved":true,"id":"4","name":"Áo nữ"} | Present when `category` was given: how the name was resolved on this store. `resolved:false` comes with `available_categories`, names to retry with. |
+| `search_meta.category_dropped` | true | The category had no match, so the whole catalog was searched; `category_note` says to present the items as closest matches. |
 
 ## Error codes
 
@@ -60,7 +63,7 @@ This tool returns no `error_code` field for these failures. A failed call is an 
 
 | Message | When | What to do |
 |---|---|---|
-| `search is required: retry with {"search": "<product keyword from the shopper's message>"} (or pass category_id / price_from / price_to). To view a product by SKU, call magento_external_public_get_product with {"sku": "..."}` | `search`, `category_id`, `price_from` and `price_to` are all empty. | Take one noun phrase from the shopper's message and call again once. To open one product use `magento_external_public_get_product`. |
+| `search is required: retry with {"search": "<product keyword from the shopper's message>"} (or pass category / category_id / price_from / price_to). To view a product by SKU, call magento_external_public_get_product with {"sku": "..."}` | `search`, `category`, `category_id`, `price_from` and `price_to` are all empty. | Take one noun phrase from the shopper's message and call again once. To open one product use `magento_external_public_get_product`. |
 | `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)` | No store is connected and `store_url` was not given. | Stop. Tell the operator the store is not connected. Do not invent a URL. |
 | `graphql http <status>: ...` | The store answered the GraphQL call with an HTTP error. | Apologise briefly and offer to try again. Retry at most once. |
 | `graphql error: ...` | The store GraphQL endpoint refused the query or the values. | Read the text. Fix the argument when it names one, otherwise apologise and offer to try again. |
@@ -156,7 +159,7 @@ Output:
   "content": [
     {
       "type": "text",
-      "text": "search is required: retry with {\"search\": \"<product keyword from the shopper's message>\"} (or pass category_id / price_from / price_to). To view a product by SKU, call magento_external_public_get_product with {\"sku\": \"...\"}"
+      "text": "search is required: retry with {\"search\": \"<product keyword from the shopper's message>\"} (or pass category / category_id / price_from / price_to). To view a product by SKU, call magento_external_public_get_product with {\"sku\": \"...\"}"
     }
   ],
   "isError": true

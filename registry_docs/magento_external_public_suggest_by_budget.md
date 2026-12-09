@@ -29,7 +29,8 @@ A customer asks: "Em có 3 triệu thì phối được gì?", "Ngân sách 2 tr
 | `budget` | yes | number | `3000000` | — | Total budget as a plain number in VND: "20 triệu" → `20000000`, "3tr5" → `3500000`. No text, no thousands separators, no currency symbol. |
 | `search` | no | string | `"đầm"` | — | Product-type keyword (noun) such as `"đầm"`, `"áo"`, `"chân váy"`. Omit to look across the catalog or the category. |
 | `style` | no | string | `"dự tiệc"` | — | Occasion or style words, same meaning as `style` in `magento_external_public_search_products`. |
-| `category_id` | no | string | `"61"` | `magento_external_public_list_categories` → `categoryList[].id` | Category ID as a string, copied from the category list. |
+| `category` | no | string | `"đầm"` | — | Category name as the store shows it or the shopper says it (`"áo nữ"`, `"Váy & Đầm"`) or its url_path. The tool finds this store's category ID itself. If nothing fits inside the category, the tool retries once without it and sets `category_dropped`. |
+| `category_id` | no | string | `"61"` | `magento_external_public_list_categories` → `categoryList[].id` | Category ID of this store as a string, copied from the category list. IDs differ per store, so prefer `category`. When both are given, `category_id` wins. |
 | `max_items` | no | integer | `5` | — | How many different products to pick, whole number 1–12. Omit to let it grow with the budget (about one per 1.5 million, 4 to 12). |
 | `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. Normally omit it. |
 
@@ -40,6 +41,8 @@ A customer asks: "Em có 3 triệu thì phối được gì?", "Ngân sách 2 tr
 | `card` | {...} | `{budget, items, totals}`, copy verbatim into the budget_offer block |
 | `items` | [...] | Chosen products in product card format |
 | `totals` | {"total":"2,900,000","saved":"600,000"} | Total, original total, saved amount, remaining budget, discount percent |
+| `category` | {"requested":"đầm","resolved":true,"id":"5","name":"Váy & Đầm"} | Present when `category` was given: how the name was resolved on this store. |
+| `category_dropped` | true | Nothing fit inside the category, so the whole catalog was searched; present the items as closest matches. |
 
 ## Error codes
 
