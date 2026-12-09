@@ -2,6 +2,7 @@ package tools
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -38,7 +39,10 @@ func TestSplitFilterValues(t *testing.T) {
 		{"S/M", []string{"S/M"}, false},
 		{"Đen/trắng", []string{"Đen/trắng"}, false},
 		{"hồng đất", []string{"hồng đất"}, false},
-		{"a, b, c, d", []string{"a", "b", "c"}, true},
+		{"a, b, c, d", []string{"a", "b", "c", "d"}, false},
+		{"đen, trắng hoặc nâu, be và kem, xanh", []string{"đen", "trắng", "nâu", "be", "kem", "xanh"}, false},
+		{"S, M, L, XL, XXL", []string{"S", "M", "L", "XL", "XXL"}, false},
+		{strings.Repeat("x", 45), []string{strings.Repeat("x", 40)}, true},
 	}
 	for _, tc := range cases {
 		got, cut := splitFilterValues(tc.in)

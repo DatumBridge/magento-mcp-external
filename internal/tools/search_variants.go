@@ -15,7 +15,6 @@ import (
 
 const (
 	maxVariantParents    = 20
-	maxFilterValues      = 3
 	maxFilterValueRunes  = 40
 	maxEntriesPerParent  = 3
 	maxVariantsPerEntry  = 12
@@ -78,9 +77,9 @@ func foldVN(s string) string {
 	return strings.Join(strings.Fields(b.String()), " ")
 }
 
-// splitFilterValues splits "đen, trắng hoặc nâu" into at most 3 values of at
-// most 40 characters. "/" is not a separator: "Đen/trắng" and "S/M" are labels.
-// The bool reports that something was cut.
+// splitFilterValues splits "đen, trắng hoặc nâu" into its values, each at most
+// 40 characters. "/" is not a separator: "Đen/trắng" and "S/M" are labels.
+// The bool reports that a value was shortened.
 func splitFilterValues(raw string) ([]string, bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -113,10 +112,6 @@ func splitFilterValues(raw string) ([]string, bool) {
 		}
 		if v == "" {
 			continue
-		}
-		if len(out) >= maxFilterValues {
-			cut = true
-			break
 		}
 		out = append(out, v)
 	}
@@ -697,7 +692,7 @@ func applyVariantFilter(client *magento.GraphQLClient, resp, meta map[string]int
 	}
 	meta["variant_filter"] = vf
 	if f.truncated {
-		appendNote(meta, "color/size had more than 3 values or a value over 40 characters; only the first values were used.")
+		appendNote(meta, "a color/size value was over 40 characters and was shortened.")
 	}
 
 	var details map[string]map[string]interface{}
