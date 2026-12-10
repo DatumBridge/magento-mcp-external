@@ -19,7 +19,7 @@ func registerPublicExchangeTools(add toolAdder) {
 			"Only orders that are pending, unpaid and not packed yet can change size (lookup `is_editable`); the warehouse then packs the new size instead. "+
 			"If the shopper already received the goods, do not use this tool: create a ticket with magento_external_public_create_ticket, category exchange. "+
 			"Returns the sizes of the same product and colour (with stock), the exchange method (before_packing, with `available` and a `note` when it is not possible) and the exchange conditions with pass/fail for this item. "+
-			"If the order has several products and the shopper did not say which one, pass nothing: the result lists `items` so you can ask. "+
+			"If the order has several products and the shopper did not say which one, pass no `item`: `card` then holds `items`, one entry per product with its own sizes, and the chatbox lets the shopper pick a size for one or more products. Never ask the shopper to type which product. "+
 			"This tool only reads: show the card, then stop and let the shopper pick a size; do not create the request in the same turn. "+
 			"Show the result by copying `card` verbatim inside a ```exchange_options ... ``` block.",
 		publicProps(map[string]interface{}{
@@ -83,34 +83,37 @@ func handleMagentoPublicGetExchangeOptions(args json.RawMessage) map[string]inte
 	}
 
 	if len(items) > 1 {
-		choices := []interface{}{}
+		cards := []interface{}{}
 		for _, raw := range items {
 			if it, ok := raw.(map[string]interface{}); ok {
-				choices = append(choices, map[string]interface{}{
-					"item_id": it["item_id"], "name": it["name"], "sku": it["sku"],
-					"color": it["color"], "current_size": it["current_size"],
-				})
+				cards = append(cards, exchangeItemCard(it))
 			}
 		}
 		return jsonResult(map[string]interface{}{
-			"success":   true,
-			"need_item": true,
-			"items":     choices,
-			"next_step": "Ask the shopper which product to exchange, then call again with `item`.",
+			"success": true,
+			"items":   items,
+			"card":    map[string]interface{}{"order_number": resp["order_number"], "items": cards},
 		})
 	}
 
 	item, _ := items[0].(map[string]interface{})
-	card := map[string]interface{}{"order_number": resp["order_number"]}
-	for _, k := range []string{"item_id", "name", "sku", "color", "current_size", "price", "image_url", "sizes", "methods", "conditions", "eligible", "reason"} {
-		card[k] = item[k]
-	}
+	card := exchangeItemCard(item)
+	card["order_number"] = resp["order_number"]
 	return jsonResult(map[string]interface{}{
 		"success":  true,
 		"eligible": item["eligible"],
 		"item":     item,
 		"card":     card,
 	})
+}
+
+// exchangeItemCard keeps the fields the chatbox shows for one product of the exchange card.
+func exchangeItemCard(item map[string]interface{}) map[string]interface{} {
+	card := map[string]interface{}{}
+	for _, k := range []string{"item_id", "name", "sku", "color", "current_size", "price", "image_url", "sizes", "methods", "conditions", "eligible", "reason"} {
+		card[k] = item[k]
+	}
+	return card
 }
 
 func handleMagentoPublicCreateExchange(args json.RawMessage) map[string]interface{} {
