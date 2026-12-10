@@ -184,7 +184,6 @@ var toolParamRelated = map[string]map[string]relatedMeta{
 	},
 	"magento_external_public_get_exchange_options": {
 		"order_access_token": {tool: lookupOrder, field: "order_access_token"},
-		"item":               {tool: lookupOrder, field: "order.items[].sku"},
 	},
 	"magento_external_public_create_exchange": {
 		"order_access_token": {tool: lookupOrder, field: "order_access_token"},
