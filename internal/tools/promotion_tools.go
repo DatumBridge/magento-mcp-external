@@ -6,9 +6,112 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/datumbridge/magento-mcp/internal/mcp"
 )
+
+// --- Simplified cart price rule conditions -------------------------------
+//
+// Magento's RuleInterface carries two ConditionInterface trees: "condition"
+// (eligibility — when the rule applies to a cart) and "action_condition"
+// (which cart items the discount action applies to). The full tree model
+// (condition_type, aggregator_type, operator, attribute_name, value,
+// nested conditions[]) is not exposed directly; instead these tools accept
+// a few common, flattened limits and build the matching tree themselves:
+//   - condition_category_ids / condition_sku_list: product-level limits.
+//     Built as a "Product\Found" node (an item in the cart must match) in
+//     "condition", and directly as a "Product\Combine" node in
+//     "action_condition" (so the discount applies only to matching items).
+//   - condition_min_subtotal / condition_min_qty: cart-level limits
+//     (base_subtotal / total_qty), built as "Address" nodes in "condition"
+//     only — a cart-level minimum does not restrict which items get
+//     discounted, so it is never added to "action_condition".
+//
+// Supplying none of these leaves "condition"/"action_condition" unset, same
+// as before this feature (rule applies to the whole cart, as any product in
+// it is eligible).
+const (
+	conditionTypeCombine        = `Magento\SalesRule\Model\Rule\Condition\Combine`
+	conditionTypeProductFound   = `Magento\SalesRule\Model\Rule\Condition\Product\Found`
+	conditionTypeProductCombine = `Magento\SalesRule\Model\Rule\Condition\Product\Combine`
+	conditionTypeProduct        = `Magento\SalesRule\Model\Rule\Condition\Product`
+	conditionTypeAddress        = `Magento\SalesRule\Model\Rule\Condition\Address`
+)
+
+func combineConditionNode(conditionType string, children []map[string]interface{}) map[string]interface{} {
+	return map[string]interface{}{
+		"condition_type":  conditionType,
+		"aggregator_type": "all",
+		"value":           "1",
+		"conditions":      children,
+	}
+}
+
+func productAttrCondition(attributeName, value string) map[string]interface{} {
+	return map[string]interface{}{
+		"condition_type": conditionTypeProduct,
+		"attribute_name": attributeName,
+		"operator":       "()",
+		"value":          value,
+	}
+}
+
+func addressCondition(attributeName, operator, value string) map[string]interface{} {
+	return map[string]interface{}{
+		"condition_type": conditionTypeAddress,
+		"attribute_name": attributeName,
+		"operator":       operator,
+		"value":          value,
+	}
+}
+
+// buildSalesRuleConditions builds the simplified "condition" and
+// "action_condition" trees from the flattened limits a tool caller gives.
+// Both return values are nil when no limit was supplied.
+func buildSalesRuleConditions(categoryIDs []int, skuList []string, minSubtotal float64, hasMinSubtotal bool, minQty float64, hasMinQty bool) (condition, actionCondition map[string]interface{}) {
+	var productConditions []map[string]interface{}
+	if len(categoryIDs) > 0 {
+		strs := make([]string, len(categoryIDs))
+		for i, id := range categoryIDs {
+			strs[i] = strconv.Itoa(id)
+		}
+		productConditions = append(productConditions, productAttrCondition("category_ids", strings.Join(strs, ",")))
+	}
+	if len(skuList) > 0 {
+		productConditions = append(productConditions, productAttrCondition("sku", strings.Join(skuList, ",")))
+	}
+
+	var eligibilityChildren []map[string]interface{}
+	if len(productConditions) > 0 {
+		eligibilityChildren = append(eligibilityChildren, combineConditionNode(conditionTypeProductFound, productConditions))
+	}
+	if hasMinSubtotal {
+		eligibilityChildren = append(eligibilityChildren, addressCondition("base_subtotal", ">=", strconv.FormatFloat(minSubtotal, 'f', -1, 64)))
+	}
+	if hasMinQty {
+		eligibilityChildren = append(eligibilityChildren, addressCondition("total_qty", ">=", strconv.FormatFloat(minQty, 'f', -1, 64)))
+	}
+
+	if len(eligibilityChildren) > 0 {
+		condition = combineConditionNode(conditionTypeCombine, eligibilityChildren)
+	}
+	if len(productConditions) > 0 {
+		actionCondition = combineConditionNode(conditionTypeProductCombine, productConditions)
+	}
+	return condition, actionCondition
+}
+
+// conditionProps are the shared, simplified condition parameters for
+// create_sales_rule and update_sales_rule.
+func conditionProps() map[string]interface{} {
+	return map[string]interface{}{
+		"condition_category_ids": map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "integer"}, "description": "Limit the rule to carts containing a product in one of these category IDs, e.g. [12, 15]"},
+		"condition_sku_list":     map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "string"}, "description": "Limit the rule to carts containing one of these SKUs"},
+		"condition_min_subtotal": map[string]interface{}{"type": "number", "description": "Limit the rule to carts whose subtotal (before discount) is at least this amount"},
+		"condition_min_qty":      map[string]interface{}{"type": "number", "description": "Limit the rule to carts whose total item quantity is at least this amount"},
+	}
+}
 
 func registerPromotionTools(add toolAdder) {
 	add(
@@ -46,12 +149,12 @@ func registerPromotionTools(add toolAdder) {
 
 	add(
 		"magento_external_create_sales_rule",
-		"Create a new cart price rule / promotion (sales rule) in Magento: website, customer groups, discount action and amount, optional coupon.",
-		baseProps(map[string]interface{}{
+		"Create a new cart price rule / promotion (sales rule) in Magento: website, customer groups, discount action and amount, optional coupon, optional eligibility limits (category/SKU/minimum subtotal or quantity).",
+		baseProps(mergeProps(map[string]interface{}{
 			"name":                  map[string]interface{}{"type": "string", "description": "Sales rule name"},
 			"description":           map[string]interface{}{"type": "string", "description": "Rule description"},
-			"website_ids":           map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "string"}, "description": "Website IDs the rule applies to, e.g. [\"1\"]"},
-			"customer_group_ids":    map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "string"}, "description": "Customer group IDs the rule applies to, e.g. [\"0\",\"1\",\"2\",\"3\"]"},
+			"website_ids":           map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "integer"}, "description": "Website IDs the rule applies to, e.g. [1]"},
+			"customer_group_ids":    map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "integer"}, "description": "Customer group IDs the rule applies to, e.g. [0,1,2,3]"},
 			"simple_action":         map[string]interface{}{"type": "string", "description": "Discount action", "enum": []interface{}{"by_percent", "by_fixed", "cart_fixed", "buy_x_get_y"}},
 			"discount_amount":       map[string]interface{}{"type": "number", "description": "Discount amount: percent or fixed amount depending on simple_action"},
 			"coupon_type":           map[string]interface{}{"type": "string", "description": "Coupon type (default NO_COUPON)", "enum": []interface{}{"NO_COUPON", "SPECIFIC_COUPON", "AUTO"}},
@@ -66,7 +169,7 @@ func registerPromotionTools(add toolAdder) {
 			"to_date":               map[string]interface{}{"type": "string", "description": "End date YYYY-MM-DD"},
 			"stop_rules_processing": map[string]interface{}{"type": "boolean", "description": "Stop processing further rules once this one applies (default false)"},
 			"simple_free_shipping":  map[string]interface{}{"type": "string", "description": "Free shipping mode (default NONE)", "enum": []interface{}{"NONE", "MATCHING_ITEMS_ONLY", "FREE_WITH_MATCHING_ITEMS"}},
-		}),
+		}, conditionProps())),
 		[]string{"name", "website_ids", "customer_group_ids", "simple_action", "discount_amount"},
 		handleMagentoCreateSalesRule,
 	)
@@ -74,12 +177,12 @@ func registerPromotionTools(add toolAdder) {
 	add(
 		"magento_external_update_sales_rule",
 		"Update an existing sales rule / promotion by rule ID. Reads the current rule, merges only the fields you provide, then saves the full object (safer than a partial PUT, avoids resetting fields you did not send).",
-		baseProps(map[string]interface{}{
+		baseProps(mergeProps(map[string]interface{}{
 			"rule_id":               map[string]interface{}{"type": "string", "description": "Sales rule entity ID"},
 			"name":                  map[string]interface{}{"type": "string", "description": "Sales rule name"},
 			"description":           map[string]interface{}{"type": "string", "description": "Rule description"},
-			"website_ids":           map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "string"}, "description": "Website IDs the rule applies to"},
-			"customer_group_ids":    map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "string"}, "description": "Customer group IDs the rule applies to"},
+			"website_ids":           map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "integer"}, "description": "Website IDs the rule applies to"},
+			"customer_group_ids":    map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "integer"}, "description": "Customer group IDs the rule applies to"},
 			"coupon_type":           map[string]interface{}{"type": "string", "description": "Coupon type", "enum": []interface{}{"NO_COUPON", "SPECIFIC_COUPON", "AUTO"}},
 			"coupon_code":           map[string]interface{}{"type": "string", "description": "Specific coupon code"},
 			"uses_per_coupon":       map[string]interface{}{"type": "integer", "description": "Maximum uses per coupon"},
@@ -94,7 +197,7 @@ func registerPromotionTools(add toolAdder) {
 			"to_date":               map[string]interface{}{"type": "string", "description": "End date YYYY-MM-DD"},
 			"stop_rules_processing": map[string]interface{}{"type": "boolean", "description": "Stop processing further rules once this one applies"},
 			"simple_free_shipping":  map[string]interface{}{"type": "string", "description": "Free shipping mode", "enum": []interface{}{"NONE", "MATCHING_ITEMS_ONLY", "FREE_WITH_MATCHING_ITEMS"}},
-		}),
+		}, conditionProps())),
 		[]string{"rule_id"},
 		handleMagentoUpdateSalesRule,
 	)
@@ -194,8 +297,8 @@ func handleMagentoCreateSalesRule(args json.RawMessage) map[string]interface{} {
 	}
 
 	name := strArg(m, "name")
-	websiteIDs := stringSliceArg(m, "website_ids")
-	customerGroupIDs := stringSliceArg(m, "customer_group_ids")
+	websiteIDs := intSliceArg(m, "website_ids")
+	customerGroupIDs := intSliceArg(m, "customer_group_ids")
 	simpleAction := strArg(m, "simple_action")
 	discountAmount := floatArg(m, "discount_amount", -1)
 	if name == "" || len(websiteIDs) == 0 || len(customerGroupIDs) == 0 || simpleAction == "" || discountAmount < 0 {
@@ -208,6 +311,21 @@ func handleMagentoCreateSalesRule(args json.RawMessage) map[string]interface{} {
 		"customer_group_ids": customerGroupIDs,
 		"simple_action":      simpleAction,
 		"discount_amount":    discountAmount,
+	}
+
+	_, hasMinSubtotal := m["condition_min_subtotal"]
+	_, hasMinQty := m["condition_min_qty"]
+	condition, actionCondition := buildSalesRuleConditions(
+		intSliceArg(m, "condition_category_ids"),
+		stringSliceArg(m, "condition_sku_list"),
+		floatArg(m, "condition_min_subtotal", 0), hasMinSubtotal,
+		floatArg(m, "condition_min_qty", 0), hasMinQty,
+	)
+	if condition != nil {
+		rule["condition"] = condition
+	}
+	if actionCondition != nil {
+		rule["action_condition"] = actionCondition
 	}
 	if d := strArg(m, "description"); d != "" {
 		rule["description"] = d
@@ -305,11 +423,36 @@ func handleMagentoUpdateSalesRule(args json.RawMessage) map[string]interface{} {
 			rule[k] = boolArg(m, k, false)
 		}
 	}
-	if ids := stringSliceArg(m, "website_ids"); len(ids) > 0 {
+	if ids := intSliceArg(m, "website_ids"); len(ids) > 0 {
 		rule["website_ids"] = ids
 	}
-	if ids := stringSliceArg(m, "customer_group_ids"); len(ids) > 0 {
+	if ids := intSliceArg(m, "customer_group_ids"); len(ids) > 0 {
 		rule["customer_group_ids"] = ids
+	}
+	_, hasCategoryIDs := m["condition_category_ids"]
+	_, hasSKUList := m["condition_sku_list"]
+	_, hasMinSubtotal := m["condition_min_subtotal"]
+	_, hasMinQty := m["condition_min_qty"]
+	if hasCategoryIDs || hasSKUList || hasMinSubtotal || hasMinQty {
+		condition, actionCondition := buildSalesRuleConditions(
+			intSliceArg(m, "condition_category_ids"),
+			stringSliceArg(m, "condition_sku_list"),
+			floatArg(m, "condition_min_subtotal", 0), hasMinSubtotal,
+			floatArg(m, "condition_min_qty", 0), hasMinQty,
+		)
+		// condition/actionCondition are nil when every limit was cleared
+		// (e.g. empty arrays and no min_*), which removes the previous
+		// eligibility limits from the rule, same as an explicit "none".
+		if condition != nil {
+			rule["condition"] = condition
+		} else {
+			delete(rule, "condition")
+		}
+		if actionCondition != nil {
+			rule["action_condition"] = actionCondition
+		} else {
+			delete(rule, "action_condition")
+		}
 	}
 	rule["rule_id"] = intArg(m, "rule_id", toInt(rule["rule_id"]))
 

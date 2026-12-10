@@ -61,8 +61,8 @@ func TestHandleCreateSalesRuleSuccess(t *testing.T) {
 	_, handlers := Register()
 	raw := pricingArgs(t, pricingTestCreds(srv), map[string]interface{}{
 		"name":               "Summer Sale 15%",
-		"website_ids":        []string{"1"},
-		"customer_group_ids": []string{"0", "1", "2", "3"},
+		"website_ids":        []int{1},
+		"customer_group_ids": []int{0, 1, 2, 3},
 		"simple_action":      "by_percent",
 		"discount_amount":    15,
 	})
@@ -76,6 +76,74 @@ func TestHandleCreateSalesRuleSuccess(t *testing.T) {
 	}
 	if parsed["rule_id"] != float64(42) {
 		t.Errorf("expected rule_id 42, got %v", parsed["rule_id"])
+	}
+}
+
+func TestHandleCreateSalesRuleWithConditions(t *testing.T) {
+	t.Setenv("MAGENTO_TOOLS", "")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]interface{}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		rule, _ := body["rule"].(map[string]interface{})
+
+		condition, ok := rule["condition"].(map[string]interface{})
+		if !ok {
+			t.Fatalf("expected rule.condition to be set, got %v", rule["condition"])
+		}
+		if condition["condition_type"] != conditionTypeCombine {
+			t.Errorf("expected condition root type Combine, got %v", condition["condition_type"])
+		}
+		children, _ := condition["conditions"].([]interface{})
+		if len(children) != 2 {
+			t.Fatalf("expected 2 condition children (Product\\Found + Address), got %d: %v", len(children), children)
+		}
+		found, _ := children[0].(map[string]interface{})
+		if found["condition_type"] != conditionTypeProductFound {
+			t.Errorf("expected first child Product\\Found, got %v", found["condition_type"])
+		}
+		foundChildren, _ := found["conditions"].([]interface{})
+		if len(foundChildren) != 1 {
+			t.Fatalf("expected 1 Product condition under Found, got %d", len(foundChildren))
+		}
+		prodCond, _ := foundChildren[0].(map[string]interface{})
+		if prodCond["attribute_name"] != "category_ids" || prodCond["value"] != "12" {
+			t.Errorf("expected category_ids=12 product condition, got %v", prodCond)
+		}
+		addr, _ := children[1].(map[string]interface{})
+		if addr["condition_type"] != conditionTypeAddress || addr["attribute_name"] != "base_subtotal" || addr["value"] != "100" {
+			t.Errorf("expected base_subtotal>=100 address condition, got %v", addr)
+		}
+
+		actionCondition, ok := rule["action_condition"].(map[string]interface{})
+		if !ok {
+			t.Fatalf("expected rule.action_condition to be set, got %v", rule["action_condition"])
+		}
+		if actionCondition["condition_type"] != conditionTypeProductCombine {
+			t.Errorf("expected action_condition root type Product\\Combine, got %v", actionCondition["condition_type"])
+		}
+		actionChildren, _ := actionCondition["conditions"].([]interface{})
+		if len(actionChildren) != 1 {
+			t.Fatalf("expected 1 product condition in action_condition, got %d", len(actionChildren))
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"rule_id":43,"name":"Shoes Sale","is_active":true}`))
+	}))
+	defer srv.Close()
+
+	_, handlers := Register()
+	raw := pricingArgs(t, pricingTestCreds(srv), map[string]interface{}{
+		"name":                   "Shoes Sale",
+		"website_ids":            []int{1},
+		"customer_group_ids":     []int{0, 1},
+		"simple_action":          "by_percent",
+		"discount_amount":        10,
+		"condition_category_ids": []int{12},
+		"condition_min_subtotal": 100,
+	})
+	res := handlers["magento_external_create_sales_rule"](raw)
+	if res["isError"] == true {
+		t.Fatalf("unexpected error result: %+v", res)
 	}
 }
 
@@ -100,8 +168,8 @@ const currentSalesRuleJSON = `{
 	"coupon_type": "NO_COUPON",
 	"simple_action": "by_percent",
 	"discount_amount": 15,
-	"website_ids": ["1"],
-	"customer_group_ids": ["0","1","2","3"]
+	"website_ids": [1],
+	"customer_group_ids": [0,1,2,3]
 }`
 
 func TestHandleUpdateSalesRuleSuccess(t *testing.T) {
@@ -427,10 +495,17 @@ func TestHandleBulkUpdatePriceItemsSuccess(t *testing.T) {
 	t.Setenv("MAGENTO_TOOLS", "")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if r.Method != http.MethodPut {
-			t.Errorf("unexpected method: %s", r.Method)
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/rest/V1/products":
+			_, _ = w.Write([]byte(`{"items":[
+				{"sku":"24-MB01","price":54.99},
+				{"sku":"24-MB02","price":60.00}
+			]}`))
+		case r.Method == http.MethodPut:
+			_, _ = w.Write([]byte(`{"sku":"ok"}`))
+		default:
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 		}
-		_, _ = w.Write([]byte(`{"sku":"ok"}`))
 	}))
 	defer srv.Close()
 
@@ -456,11 +531,27 @@ func TestHandleBulkUpdatePriceItemsSuccess(t *testing.T) {
 	if !ok || len(results) != 2 {
 		t.Fatalf("expected 2 results, got %v", parsed["results"])
 	}
+	bySku := map[string]map[string]interface{}{}
 	for _, r := range results {
 		rm, _ := r.(map[string]interface{})
-		if _, has := rm["old_price"]; has {
-			t.Errorf("explicit items path must not report old_price, got %v", rm)
-		}
+		bySku[rm["sku"].(string)] = rm
+	}
+	a, ok := bySku["24-MB01"]
+	if !ok {
+		t.Fatalf("missing result for 24-MB01: %v", results)
+	}
+	if a["old_price"] != float64(54.99) {
+		t.Errorf("expected 24-MB01 old_price 54.99 (looked up before the PUT), got %v", a["old_price"])
+	}
+	if a["new_price"] != float64(59.99) {
+		t.Errorf("expected 24-MB01 new_price 59.99, got %v", a["new_price"])
+	}
+	b, ok := bySku["24-MB02"]
+	if !ok {
+		t.Fatalf("missing result for 24-MB02: %v", results)
+	}
+	if b["old_price"] != float64(60.00) {
+		t.Errorf("expected 24-MB02 old_price 60, got %v", b["old_price"])
 	}
 	if parsed["success"] != true {
 		t.Errorf("expected success true, got %v", parsed["success"])
@@ -573,6 +664,60 @@ func TestHandleBulkUpdatePriceSkuNotFound(t *testing.T) {
 	}
 	if parsed["success"] != false {
 		t.Errorf("expected success false when a sku failed, got %v", parsed["success"])
+	}
+}
+
+func TestHandleBulkUpdatePriceItemMissingPrice(t *testing.T) {
+	t.Setenv("MAGENTO_TOOLS", "")
+	_, handlers := Register()
+	raw := pricingArgs(t, `{"base_url":"https://x.com","consumer_key":"ck","consumer_secret":"cs","access_token":"at","access_token_secret":"ats"}`, map[string]interface{}{
+		"items": []map[string]interface{}{
+			{"sku": "24-MB01"},
+		},
+	})
+	res := handlers["magento_external_bulk_update_price"](raw)
+	if res["isError"] != true {
+		t.Fatalf("expected error result for item missing price, got: %+v", res)
+	}
+}
+
+func TestHandleBulkUpdatePriceItemsDuplicateSKU(t *testing.T) {
+	t.Setenv("MAGENTO_TOOLS", "")
+	putCount := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/rest/V1/products":
+			_, _ = w.Write([]byte(`{"items":[{"sku":"24-MB01","price":50}]}`))
+		case r.Method == http.MethodPut:
+			putCount++
+			_, _ = w.Write([]byte(`{"sku":"ok"}`))
+		default:
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+
+	_, handlers := Register()
+	raw := pricingArgs(t, pricingTestCreds(srv), map[string]interface{}{
+		"items": []map[string]interface{}{
+			{"sku": "24-MB01", "price": 55},
+			{"sku": "24-MB01", "price": 59.99},
+		},
+	})
+	res := handlers["magento_external_bulk_update_price"](raw)
+	if res["isError"] == true {
+		t.Fatalf("unexpected error result: %+v", res)
+	}
+	var parsed map[string]interface{}
+	if err := json.Unmarshal([]byte(pricingContent(t, res)), &parsed); err != nil {
+		t.Fatalf("failed to parse output: %v", err)
+	}
+	if parsed["total_items"] != float64(1) {
+		t.Errorf("expected duplicate sku to be deduplicated into 1 item, got total_items=%v", parsed["total_items"])
+	}
+	if putCount != 1 {
+		t.Errorf("expected exactly 1 PUT for the deduplicated sku, got %d", putCount)
 	}
 }
 

@@ -187,6 +187,12 @@ var toolParamRelated = map[string]map[string]relatedMeta{
 	"magento_external_bulk_update_price": {
 		"skus": {tool: "magento_external_list_products", field: "items[].sku"},
 	},
+	"magento_external_create_sales_rule": {
+		"condition_sku_list": {tool: "magento_external_list_products", field: "items[].sku"},
+	},
+	"magento_external_update_sales_rule": {
+		"condition_sku_list": {tool: "magento_external_list_products", field: "items[].sku"},
+	},
 	"magento_external_public_update_delivery": {
 		"order_access_token": {tool: lookupOrder, field: "order_access_token"},
 	},

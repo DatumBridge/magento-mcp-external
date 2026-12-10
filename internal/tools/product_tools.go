@@ -727,6 +727,38 @@ func bulkPriceWorkerCount() int {
 	return workerCount
 }
 
+// lookupCurrentPrices GETs the current price of each given SKU in one
+// batch request (searchCriteria filter "sku in [...]"), used before a PUT
+// so the caller can report old_price / support rollback.
+func lookupCurrentPrices(client *magento.Client, skus []string) (map[string]float64, error) {
+	existing := map[string]float64{}
+	if len(skus) == 0 {
+		return existing, nil
+	}
+	checkCtx, cancel := ctx()
+	defer cancel()
+	q := url.Values{}
+	fb := newFilterBuilder(q, len(skus), 1)
+	fb.addIn("sku", skus)
+	data, _, err := client.Request(checkCtx, http.MethodGet, "/products", q, nil)
+	if err != nil {
+		return nil, err
+	}
+	var listResp struct {
+		Items []map[string]interface{} `json:"items"`
+	}
+	if err := json.Unmarshal(data, &listResp); err != nil {
+		return nil, fmt.Errorf("failed to parse current product prices: %w", err)
+	}
+	for _, p := range listResp.Items {
+		s, _ := p["sku"].(string)
+		if s != "" {
+			existing[s] = toFloat(p["price"])
+		}
+	}
+	return existing, nil
+}
+
 type bulkPriceItem struct {
 	sku      string
 	price    float64
@@ -750,8 +782,7 @@ func handleMagentoBulkUpdatePrice(args json.RawMessage) map[string]interface{} {
 
 	rawItems := sliceMapArg(m, "items")
 	skus := stringSliceArg(m, "skus")
-	percent, hasPercent := m["percent"]
-	_ = percent
+	_, hasPercent := m["percent"]
 
 	var items []bulkPriceItem
 	var warnings []string
@@ -760,18 +791,45 @@ func handleMagentoBulkUpdatePrice(args json.RawMessage) map[string]interface{} {
 		if len(skus) > 0 || hasPercent {
 			warnings = append(warnings, "items was provided; skus/percent were ignored")
 		}
+		var itemSKUs []string
+		itemPrices := map[string]float64{}
+		seen := map[string]bool{}
 		for _, it := range rawItems {
 			sku := strings.TrimSpace(fmt.Sprint(it["sku"]))
 			if sku == "" {
 				continue
 			}
-			items = append(items, bulkPriceItem{sku: sku, price: toFloat(it["price"])})
+			if _, hasPrice := it["price"]; !hasPrice {
+				return mcp.ToolResultError(fmt.Sprintf("item for sku '%s' is missing price", sku))
+			}
+			if !seen[sku] {
+				seen[sku] = true
+				itemSKUs = append(itemSKUs, sku)
+			}
+			itemPrices[sku] = toFloat(it["price"])
 		}
-		if len(items) == 0 {
+		if len(itemSKUs) == 0 {
 			return mcp.ToolResultError("items must contain at least one {sku, price} entry")
 		}
-		if len(items) > 100 {
+		if len(itemSKUs) > 100 {
 			return mcp.ToolResultError("at most 100 skus or items per call")
+		}
+
+		// Look up each SKU's current price before the PUT, same as the
+		// skus+percent path below, so results[] always carries old_price
+		// and bulk price changes can be rolled back regardless of how the
+		// tool was called.
+		existing, lookupErr := lookupCurrentPrices(client, itemSKUs)
+		if lookupErr != nil {
+			return mcp.ToolResultError(lookupErr.Error())
+		}
+		for _, sku := range itemSKUs {
+			item := bulkPriceItem{sku: sku, price: itemPrices[sku]}
+			if oldPrice, found := existing[sku]; found {
+				item.oldPrice = oldPrice
+				item.hasOld = true
+			}
+			items = append(items, item)
 		}
 	} else {
 		if len(skus) == 0 || !hasPercent {
@@ -782,27 +840,9 @@ func handleMagentoBulkUpdatePrice(args json.RawMessage) map[string]interface{} {
 		}
 		pct := floatArg(m, "percent", 0)
 
-		checkCtx, cancel := ctx()
-		existing := map[string]float64{}
-		q := url.Values{}
-		fb := newFilterBuilder(q, len(skus), 1)
-		fb.addIn("sku", skus)
-		data, _, reqErr := client.Request(checkCtx, http.MethodGet, "/products", q, nil)
-		cancel()
-		if reqErr != nil {
-			return mcp.ToolResultError(reqErr.Error())
-		}
-		var listResp struct {
-			Items []map[string]interface{} `json:"items"`
-		}
-		if err := json.Unmarshal(data, &listResp); err != nil {
-			return mcp.ToolResultError("failed to parse current product prices: " + err.Error())
-		}
-		for _, p := range listResp.Items {
-			s, _ := p["sku"].(string)
-			if s != "" {
-				existing[s] = toFloat(p["price"])
-			}
+		existing, lookupErr := lookupCurrentPrices(client, skus)
+		if lookupErr != nil {
+			return mcp.ToolResultError(lookupErr.Error())
 		}
 		for _, sku := range skus {
 			oldPrice, found := existing[sku]

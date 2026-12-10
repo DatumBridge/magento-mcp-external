@@ -20,11 +20,93 @@ Repo: `MCP/magento-mcp`. Pattern bắt buộc theo `internal/tools/*.go` hiện 
 | 4 | `magento_external_set_special_price` | `product_tools.go` | GET then PUT | `/products/{sku}` |
 | 5 | `magento_external_bulk_update_price` | `product_tools.go` (hoặc file mới `price_tools.go`) | GET (batch) then PUT ×N | `/products` (search) + `/products/{sku}` |
 
-Magento API tham chiếu (xác nhận qua `RuleInterface.php`, `CouponGenerationSpecInterface.php` của magento/magento2 2.4-develop):
+Magento API tham chiếu (xác nhận qua `RuleInterface.php`, `CouponGenerationSpecInterface.php`,
+`ConditionInterface.php`, `Model/Data/Rule.php`, `Model/Data/Condition.php`,
+`Model/Rule/Condition/{Combine,Address,Product,Product/Combine,Product/Found}.php` của magento/magento2
+2.4-develop):
 - `coupon_type`: `NO_COUPON` | `SPECIFIC_COUPON` | `AUTO` (chuỗi, không phải số — REST DTO dùng string const).
 - `simple_action`: `by_percent` | `by_fixed` | `cart_fixed` | `buy_x_get_y`.
 - `simple_free_shipping`: `NONE` | `MATCHING_ITEMS_ONLY` | `FREE_WITH_MATCHING_ITEMS`.
 - Coupon generate format: `alphanum` | `alpha` | `num`.
+- `website_ids`, `customer_group_ids`: **`int[]`** (`setWebsiteIds(array $websiteIds)` / `setCustomerGroupIds(...)`
+  khai `@param int[]`) — KHÔNG phải string array như v1 ban đầu đã viết sai; đã sửa ở bản này (xem "Review bổ
+  sung sau v1").
+- `condition` / `action_condition`: kiểu `ConditionInterface` — cây lồng nhau gồm `condition_type` (tên class PHP
+  đầy đủ, ví dụ `Magento\SalesRule\Model\Rule\Condition\Combine`), `conditions[]` (đệ quy, chỉ node combine có),
+  `aggregator_type` (`all`|`any`), `operator`, `attribute_name`, `value`. Node gốc luôn là một node "combine"
+  (`aggregator_type` + `conditions[]`, không có `attribute_name`/`operator` ở gốc theo cách Magento Admin tạo,
+  nhưng REST DTO không bắt buộc field nào — ta luôn set `aggregator_type: "all"`, `value: "1"` cho node combine
+  để khớp với giá trị Magento Admin tự sinh).
+
+## Review bổ sung sau v1 (trước khi deploy) — 3 quyết định đã chốt với người dùng
+
+Sau khi code v1 (5 tool, không có `condition`/`action_condition`, `website_ids`/`customer_group_ids` là
+`array[string]`, `bulk_update_price` nhánh `items` không trả `old_price`) được review độc lập, người dùng chỉ ra
+3 vấn đề và chốt phạm vi sửa như sau — áp dụng ở bản này:
+
+1. **P1 — Thiếu conditions (lỗ hổng lớn nhất với mục tiêu "brief marketing → rule")**: `create_sales_rule` /
+   `update_sales_rule` thêm 4 tham số đơn giản hoá, backend tự build cây `ConditionInterface` — KHÔNG expose cây
+   điều kiện tuỳ ý (xem mục 1.1/2 dưới):
+   - `condition_category_ids` (`array[integer]`): giới hạn rule áp dụng khi giỏ có sản phẩm thuộc 1 trong các
+     category này.
+   - `condition_sku_list` (`array[string]`): giới hạn rule áp dụng khi giỏ có 1 trong các SKU này.
+   - `condition_min_subtotal` (`number`): giỏ phải có `base_subtotal >= giá trị` (trước khi giảm giá).
+   - `condition_min_qty` (`number`): giỏ phải có tổng số lượng sản phẩm (`total_qty`) `>= giá trị`.
+   Có thể dùng kết hợp nhiều tham số cùng lúc (AND — `aggregator_type: "all"`). Không cung cấp tham số nào →
+   không set `condition`/`action_condition` (giữ hành vi v1: rule áp dụng toàn giỏ).
+2. **P1 — Kiểu ID sai**: `website_ids`/`customer_group_ids` đổi từ `array[string]` sang `array[integer]`;
+   handler parse bằng hàm mới `intSliceArg` (tương tự `stringSliceArg` nhưng ra `[]int`), build JSON gửi Magento
+   là mảng số (không phải mảng chuỗi).
+3. **P2 — Rollback `bulk_update_price` nhánh `items` không có `old_price`**: thêm 1 lượt GET batch giá hiện tại
+   cho các SKU trong `items` (tái dùng logic GET batch đã viết cho nhánh `skus`+`percent`, factor thành hàm
+   chung `lookupCurrentPrices(client, skus)`), để `results[]` luôn có `old_price` bất kể gọi bằng `items` hay
+   `skus`+`percent`.
+
+### 1.1 Cây điều kiện được build (chi tiết)
+
+Hằng số `condition_type` dùng (file `promotion_tools.go`):
+
+```go
+const (
+    conditionTypeCombine        = `Magento\SalesRule\Model\Rule\Condition\Combine`
+    conditionTypeProductFound   = `Magento\SalesRule\Model\Rule\Condition\Product\Found`
+    conditionTypeProductCombine = `Magento\SalesRule\Model\Rule\Condition\Product\Combine`
+    conditionTypeProduct        = `Magento\SalesRule\Model\Rule\Condition\Product`
+    conditionTypeAddress        = `Magento\SalesRule\Model\Rule\Condition\Address`
+)
+```
+
+- **`rule["condition"]`** (eligibility — khi nào rule áp dụng cho giỏ hàng), node gốc luôn
+  `conditionTypeCombine` với `aggregator_type: "all"`, `value: "1"`, `conditions` gồm (chỉ thêm node nào có
+  tham số tương ứng):
+  - Nếu có `condition_category_ids` và/hoặc `condition_sku_list`: 1 node con
+    `conditionTypeProductFound` (nghĩa Magento: "nếu một sản phẩm trong giỏ khớp N điều kiện con") chứa các
+    node `conditionTypeProduct` (`attribute_name: "category_ids"`, `operator: "()"`, `value: "12,15"` — nhiều
+    category nối bằng dấu phẩy cho operator "is one of"; tương tự `attribute_name: "sku"` cho SKU list).
+  - Nếu có `condition_min_subtotal`: node `conditionTypeAddress` (`attribute_name: "base_subtotal"`,
+    `operator: ">="`, `value: "<min_subtotal>"`).
+  - Nếu có `condition_min_qty`: node `conditionTypeAddress` (`attribute_name: "total_qty"`, `operator: ">="`,
+    `value: "<min_qty>"`).
+  - Không có tham số nào trong 4 → không set `rule["condition"]`.
+- **`rule["action_condition"]`** (giới hạn sản phẩm nào trong giỏ được áp dụng giảm giá), chỉ set khi có
+  `condition_category_ids` và/hoặc `condition_sku_list` (category/SKU product-level); node gốc
+  `conditionTypeProductCombine` chứa trực tiếp các node `conditionTypeProduct` ở trên (không bọc thêm
+  `Product\Found`, vì `action_condition` không cần ngữ nghĩa "if an item is found", mà cần ngữ nghĩa "match
+  these per-item conditions" — đúng theo cách `Product\Combine` được dùng làm `newChildSelectOptions` của
+  `SalesRule\Model\Rule\Condition\Combine`). `condition_min_subtotal`/`condition_min_qty` KHÔNG đưa vào
+  `action_condition`: một ngưỡng cấp giỏ hàng không cho biết sản phẩm nào trong giỏ được giảm giá, nên bỏ qua ở
+  đây — chỉ gate eligibility trong `condition`.
+
+Hàm build (tóm tắt, xem code thật `promotion_tools.go`):
+
+```go
+func buildSalesRuleConditions(categoryIDs []int, skuList []string, minSubtotal float64, hasMinSubtotal bool, minQty float64, hasMinQty bool) (condition, actionCondition map[string]interface{})
+```
+
+`update_sales_rule`: khi người gọi cung cấp **ít nhất 1** trong 4 tham số condition, build lại toàn bộ
+`condition`/`action_condition` (ghi đè hoàn toàn field cũ trên object GET được, không merge từng node con — đơn
+giản hơn và tránh lỗi hợp nhất cây lồng nhau sai cấu trúc); không cung cấp tham số nào trong 4 → giữ
+`condition`/`action_condition` hiện có của rule nguyên vẹn (không đụng tới).
 
 ## 1. magento_external_create_sales_rule
 
@@ -35,11 +117,15 @@ POST `/rest/V1/salesRules`, body `{"rule": {...}}`.
 | Name | Required | Type | Default | Note |
 |---|---|---|---|---|
 | `name` | yes | string | — | Tên rule |
-| `website_ids` | yes | array[string] | — | Website IDs, ví dụ `["1"]` |
-| `customer_group_ids` | yes | array[string] | — | Customer group IDs, ví dụ `["0","1","2","3"]` |
+| `website_ids` | yes | array[integer] | — | Website IDs, ví dụ `[1]` |
+| `customer_group_ids` | yes | array[integer] | — | Customer group IDs, ví dụ `[0,1,2,3]` |
 | `simple_action` | yes | string | — | `by_percent` \| `by_fixed` \| `cart_fixed` \| `buy_x_get_y` |
 | `discount_amount` | yes | number | — | % hoặc số tiền tuỳ `simple_action` |
 | `description` | no | string | "" | |
+| `condition_category_ids` | no | array[integer] | — | Xem mục "Review bổ sung sau v1" |
+| `condition_sku_list` | no | array[string] | — | Xem mục "Review bổ sung sau v1" |
+| `condition_min_subtotal` | no | number | — | Xem mục "Review bổ sung sau v1" |
+| `condition_min_qty` | no | number | — | Xem mục "Review bổ sung sau v1" |
 | `coupon_type` | no | string | `NO_COUPON` | `NO_COUPON` \| `SPECIFIC_COUPON` \| `AUTO` |
 | `coupon_code` | no | string | — | Bắt buộc khi `coupon_type=SPECIFIC_COUPON` |
 | `uses_per_coupon` | no | integer | — | |
@@ -87,7 +173,12 @@ Flow:
          }
      }
      ```
-   - Array fields (`website_ids`, `customer_group_ids`): `stringSliceArg(m, key)`, chỉ ghi đè khi slice không rỗng.
+   - Array fields (`website_ids`, `customer_group_ids`): `intSliceArg(m, key)`, chỉ ghi đè khi slice không rỗng.
+   - Condition fields (`condition_category_ids`, `condition_sku_list`, `condition_min_subtotal`,
+     `condition_min_qty`): nếu người gọi cung cấp **ít nhất 1** trong 4 (kiểm tra bằng `m[key]` có mặt), build
+     lại toàn bộ `rule["condition"]`/`rule["action_condition"]` bằng `buildSalesRuleConditions(...)` và GHI ĐÈ
+     (không merge node con); không cung cấp tham số nào trong 4 → giữ nguyên `condition`/`action_condition` đọc
+     được từ GET.
 4. PUT `/salesRules/{rule_id}` với `{"rule": rule}` (object đầy đủ sau merge).
 
 ### Parameters
@@ -97,8 +188,12 @@ Flow:
 | `rule_id` | yes | string | |
 | `name` | no | string | |
 | `description` | no | string | |
-| `website_ids` | no | array[string] | |
-| `customer_group_ids` | no | array[string] | |
+| `website_ids` | no | array[integer] | |
+| `customer_group_ids` | no | array[integer] | |
+| `condition_category_ids` | no | array[integer] | Cung cấp bất kỳ tham số condition nào sẽ build lại toàn bộ cây condition/action_condition |
+| `condition_sku_list` | no | array[string] | |
+| `condition_min_subtotal` | no | number | |
+| `condition_min_qty` | no | number | |
 | `coupon_type` | no | string | |
 | `coupon_code` | no | string | |
 | `uses_per_coupon` | no | integer | |
@@ -186,11 +281,16 @@ Cập nhật giá hàng loạt theo 1 trong 2 cách: (a) danh sách `items` SKU 
 `percent` (tăng/giảm % so với giá hiện tại). Không dùng file Excel/CSV (khác với `import_update_products`) — đây
 là tool nhanh cho một lượt SKU gọn do agent/người dùng chỉ định trực tiếp trong hội thoại.
 
-Flow:
-- Nếu `items` có giá trị: mỗi phần tử `{sku, price}` → PUT trực tiếp giá đó.
-- Ngược lại, nếu `skus` + `percent` có giá trị: GET theo batch (searchCriteria `sku in (...)`, giống
-  `checkExistingSKUs` trong `import_product_tools.go`) để lấy giá hiện tại từng SKU, tính
-  `new_price = round(old_price * (1 + percent/100), 2)`, rồi PUT từng SKU.
+Flow (cả 2 nhánh đều GET giá cũ trước PUT — sửa theo review bổ sung, xem mục "Review bổ sung sau v1" điểm 3):
+- Factor chung: hàm `lookupCurrentPrices(client, skus) (map[string]float64, error)` GET theo batch
+  (searchCriteria `sku in (...)`, giống `checkExistingSKUs` trong `import_product_tools.go`) để lấy giá hiện tại
+  từng SKU — dùng chung cho cả 2 nhánh dưới đây.
+- Nếu `items` có giá trị: gọi `lookupCurrentPrices` với các SKU trong `items`; mỗi phần tử `{sku, price}` → PUT
+  giá đó, gán `oldPrice`/`hasOld` từ kết quả lookup (SKU không tìm thấy trong lookup vẫn PUT theo giá được cung
+  cấp, nhưng không có `old_price` trong kết quả — khác nhánh `skus`+`percent`, nơi SKU không tìm thấy là lỗi).
+- Ngược lại, nếu `skus` + `percent` có giá trị: gọi `lookupCurrentPrices` với `skus`, tính
+  `new_price = round(old_price * (1 + percent/100), 2)`, rồi PUT từng SKU. SKU không tìm thấy → lỗi
+  `"sku '<sku>' not found in Magento"` trong `failed_items` (không PUT).
 - Giới hạn tối đa 100 SKU/lần gọi (tránh timeout 30s của `ctx()`); vượt quá → lỗi yêu cầu chia nhỏ.
 - Dùng worker pool (giống `import_product_tools.go`, mặc định 6 worker, có thể đọc `MAGENTO_IMPORT_CONCURRENCY`)
   để PUT song song.
@@ -257,5 +357,19 @@ Output: `total_items, updated_count, failed_count, failed_items, results, succes
 - Magento sales rule PUT có merge theo field hay không tuỳ phiên bản Commerce/Open Source; nếu môi trường thật
   cho thấy PUT yêu cầu đủ field, cần bổ sung GET trước khi PUT (giống cách `set_special_price` làm) — ghi chú lại
   trong error case của doc để agent biết cách xử lý khi gặp lỗi "required field" bất ngờ.
-- `bulk_update_price` không hỗ trợ rollback nhiều SKU cùng lúc; muốn hoàn tác phải gọi lại với giá cũ từng SKU
-  (dữ liệu `results[].old_price` của lần gọi trước).
+- `bulk_update_price` hỗ trợ rollback cho cả 2 nhánh gọi (`items` và `skus`+`percent`): `results[].old_price`
+  luôn có mặt khi SKU tìm thấy trong Magento; muốn hoàn tác, gọi lại `bulk_update_price` với
+  `items: [{sku, price: old_price}, ...]` lấy từ lần gọi trước.
+- Tập điều kiện hỗ trợ (`condition_category_ids`, `condition_sku_list`, `condition_min_subtotal`,
+  `condition_min_qty`) là tập con đơn giản hoá, KHÔNG thay thế toàn bộ UI "Conditions" của Magento Admin (không
+  hỗ trợ: operator khác `()`/`>=`, thuộc tính tuỳ ý khác category/sku/subtotal/qty, kết hợp `any` thay vì `all`,
+  điều kiện lồng nhiều cấp tuỳ ý). Đủ cho nhu cầu phổ biến "brief marketing → rule" (giảm giá theo danh
+  mục/sản phẩm/ngưỡng tối thiểu); nhu cầu phức tạp hơn cần mở rộng `buildSalesRuleConditions` hoặc một task riêng
+  nhận cây điều kiện tuỳ ý.
+- `update_sales_rule` ghi đè toàn bộ `condition`/`action_condition` khi có bất kỳ tham số condition nào — không
+  hỗ trợ merge thêm 1 điều kiện vào cây hiện có (ví dụ rule đã có `condition_min_subtotal`, gọi lại chỉ với
+  `condition_category_ids` sẽ XOÁ `condition_min_subtotal` khỏi rule). Agent/người dùng phải gửi lại đủ các giới
+  hạn muốn giữ trong 1 lần gọi — đã ghi trong `registry_docs/magento_external_update_sales_rule.md` (Agent
+  rules).
+- Website/customer group ID sai kiểu (v1 gửi string) đã sửa thành `int[]` đúng `RuleInterface`, nhưng chưa có
+  lượt gọi thật (`jenkins run` + verify qua Playwright) để xác nhận Magento REST chấp nhận; verify khi deploy.
