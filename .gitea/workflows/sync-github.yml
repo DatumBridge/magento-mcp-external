@@ -18,6 +18,9 @@ jobs:
           set -eu
           test -n "$GH_TOKEN" || { echo "Thieu secret GH_SYNC_TOKEN"; exit 1; }
           NAME="${GITHUB_REPOSITORY#*/}"
+          case "$NAME" in
+            magento-mcp) NAME=magento-mcp-external ;;
+          esac
           SRC="${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
           git init -q sync
           cd sync
