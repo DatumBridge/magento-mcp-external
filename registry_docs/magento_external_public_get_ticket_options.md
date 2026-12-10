@@ -1,6 +1,6 @@
 # magento_external_public_get_ticket_options
 
-Complaint, step 1. For a verified order, returns the complaint categories, the order's products and the tickets already opened. Calls `POST {store}/weaver/ticket/options` (module `DatumBridge_Chatbot`).
+Support request, step 1. For a verified order, returns the request categories (complaints, `return`, `exchange`, `cancel`) with `available` / `unavailable_reason` and what the form needs, `return_reasons`, the order's products (with `returnable_qty`) and the tickets already opened. Calls `POST {store}/weaver/ticket/options` (module `DatumBridge_Chatbot`).
 
 ## Audience
 
@@ -13,7 +13,7 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 ## Agent rules
 
 - Verify the order first (`magento_external_public_lookup_order`, or `magento_external_public_my_order_detail` for logged-in shoppers) and reuse its `order_access_token`.
-- Copy `card` verbatim inside a ```` ```ticket_options ```` block. The shopper picks a category, the product when needed, and describes the problem.
+- Copy `card` verbatim inside a ```` ```ticket_options ```` block. Offer only categories with `available: true`; for the others tell the shopper `unavailable_reason`. The form needs `needs_item`, `needs_qty`, `needs_reason`, `needs_size`; `photos_required` means photos are mandatory (return).
 - If `existing_tickets` already has an open ticket for the same problem, show it instead of opening a new one.
 
 ## When to call
@@ -32,8 +32,9 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 | Name | Sample | Meaning |
 |---|---|---|
 | `success` | true | `false` when the call failed or the item cannot be handled; then read `message` and `error_code`. |
-| `card.categories` | [{"value":"defective","label":"Sản phẩm lỗi/hư hỏng","needs_item":true}] | Complaint types |
-| `card.items` | [{"item_id":3,"name":"Áo blazer","sku":"BLZ-M-BE","size":"M","color":"Be"}] | Order products |
+| `card.categories` | [{"value":"return","label":"Hoàn trả hàng","needs_item":true,"available":false,"unavailable_reason":"Chỉ có thể hoàn trả sau khi bạn đã nhận hàng.","needs_qty":true,"needs_reason":true,"needs_size":false,"photos_required":true}] | Request types and what each needs |
+| `card.return_reasons` | [{"value":"wrong_size","label":"Không vừa size"}] | Reason codes for `return` |
+| `card.items` | [{"item_id":3,"name":"Áo blazer","sku":"BLZ-M-BE","size":"M","color":"Be","qty_ordered":2,"returnable_qty":1}] | Order products; `returnable_qty` 0 means it cannot be picked |
 | `existing_tickets` | [{"ticket_number":"TK000001","status_label":"Đang xử lý"}] | Tickets already opened |
 
 ## Error codes

@@ -31,7 +31,7 @@ func registerPublicCustomerTools(add toolAdder) {
 	add(
 		"magento_external_public_my_order_detail",
 		"Details of one order of the LOGGED-IN shopper (identified by customer_access_token), without asking for phone or email. "+
-			"Returns the same result as magento_external_public_lookup_order, including `order_access_token` for changing the delivery address or exchanging a size. "+
+			"Returns the same result as magento_external_public_lookup_order, including `order_access_token` and the flags `is_editable`, `is_paid`, `can_cancel`, `is_shipped`, `is_delivered` (with `edit_block_reason` and `cancel_block_reason`) that say which actions are allowed: change size or address, cancel, return or exchange after delivery. Only suggest allowed actions. "+
 			"Show it by copying `card` verbatim inside a ```order_status ... ``` block.",
 		publicProps(map[string]interface{}{
 			"customer_access_token": map[string]interface{}{"type": "string", "description": customerTokenParamDesc},

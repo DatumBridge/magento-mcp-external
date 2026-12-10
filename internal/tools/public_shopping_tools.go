@@ -62,7 +62,8 @@ func registerPublicShoppingTools(add toolAdder) {
 			"budget":      map[string]interface{}{"type": "number", "description": "REQUIRED. Total budget in VND (the shopper's currency), e.g. 3000000"},
 			"search":      map[string]interface{}{"type": "string", "description": "Optional product-type keyword (noun) such as \"đầm\", \"áo\", \"chân váy\". Leave empty to look across the catalog or category."},
 			"style":       map[string]interface{}{"type": "string", "description": "Optional descriptive words (occasion, style) used with search, same meaning as in magento_external_public_search_products"},
-			"category_id": map[string]interface{}{"type": "string", "description": "Optional Magento category ID to look in"},
+			"category":    map[string]interface{}{"type": "string", "description": "Optional category NAME (e.g. \"áo nữ\", \"Váy & Đầm\") or url_path; resolved to this store's category ID by the tool. Preferred over category_id."},
+			"category_id": map[string]interface{}{"type": "string", "description": "Optional Magento category ID of THIS store (from list_categories). IDs differ per store; when both are given, category_id wins."},
 			"max_items":   map[string]interface{}{"type": "integer", "description": "How many different products to pick (default grows with the budget: 4 for small budgets up to 12; max 12)"},
 		}),
 		[]string{"budget"},
@@ -741,35 +742,59 @@ func handleMagentoPublicSuggestByBudget(args json.RawMessage) map[string]interfa
 	filter := map[string]interface{}{
 		"price": map[string]interface{}{"to": fmt.Sprintf("%.2f", budget)},
 	}
-	if categoryID := strArg(m, "category_id"); categoryID != "" {
+	categoryID, categoryMeta := resolveCategoryArg(client, m)
+	if categoryID != "" {
 		filter["category_id"] = map[string]interface{}{"eq": categoryID}
 	}
 	variables["filter"] = filter
 
-	resp, err := runPublicProductSearch(client, variables)
+	style := strArg(m, "style")
+	findCandidates := func() ([]budgetCandidate, error) {
+		resp, err := runPublicProductSearch(client, variables)
+		if err != nil {
+			return nil, err
+		}
+		if search != "" && productsTotal(resp) == 0 {
+			plan := planProductSearch(search, style)
+			if r, _ := relaxedProductSearch(client, variables, search, plan.relaxed); r != nil {
+				resp = r
+			}
+		}
+		var out []budgetCandidate
+		for _, it := range productsItems(resp) {
+			if st, _ := it["stock_status"].(string); st != "IN_STOCK" {
+				continue
+			}
+			p := itemPrice(it)
+			if p.final <= 0 || p.final > budget {
+				continue
+			}
+			out = append(out, budgetCandidate{item: it, price: p})
+		}
+		return out, nil
+	}
+
+	candidates, err := findCandidates()
 	if err != nil {
 		return mcp.ToolResultError(err.Error())
 	}
-	if search != "" && productsTotal(resp) == 0 {
-		plan := planProductSearch(search, strArg(m, "style"))
-		if r, _ := relaxedProductSearch(client, variables, search, plan.relaxed); r != nil {
-			resp = r
+	categoryDropped := false
+	if len(candidates) == 0 && categoryID != "" {
+		delete(filter, "category_id")
+		if again, err := findCandidates(); err == nil && len(again) > 0 {
+			candidates = again
+			categoryDropped = true
 		}
-	}
-
-	var candidates []budgetCandidate
-	for _, it := range productsItems(resp) {
-		if st, _ := it["stock_status"].(string); st != "IN_STOCK" {
-			continue
-		}
-		p := itemPrice(it)
-		if p.final <= 0 || p.final > budget {
-			continue
-		}
-		candidates = append(candidates, budgetCandidate{item: it, price: p})
 	}
 
 	result := map[string]interface{}{"budget": formatMoney(budget), "currency": cardCurrency}
+	if categoryMeta != nil {
+		result["category"] = categoryMeta
+	}
+	if categoryDropped {
+		result["category_dropped"] = true
+		result["category_note"] = categoryDroppedNote
+	}
 	if len(candidates) == 0 {
 		result["message"] = "No in-stock product fits this budget. Say so briefly and offer the closest direction; do not invent products or prices."
 		result["items"] = []interface{}{}

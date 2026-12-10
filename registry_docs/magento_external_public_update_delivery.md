@@ -13,9 +13,9 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 ## Agent rules
 
 - Verify the order first with `magento_external_public_lookup_order` and reuse its `order_access_token`.
-- The address can change only before packing (`can_change_address` from the lookup). Otherwise explain `change_address_reason`; a note is still allowed.
+- The address and the note can change only while the order is pending, unpaid and not packed (`can_change_address` from the lookup). Otherwise explain `change_address_reason`.
 - Read the full new address back and get a yes before calling, unless the shopper sent it from the chat form ("Đơn #...: tôi muốn đổi địa chỉ giao hàng sang: ...").
-- Order cancellation is not supported. Do not offer it.
+- To cancel an order, create a ticket with category `cancel` (`magento_external_public_create_ticket`); do not use this tool.
 - On success, copy `card` verbatim inside a ```` ```order_status ```` block.
 - On `token_invalid`, run the lookup again with the details the shopper already gave, then retry.
 
