@@ -73,9 +73,14 @@ var toolOutputs = map[string]string{
 	"magento_external_list_store_views":   "id, code, name, website_id, is_active",
 	"magento_external_list_store_configs": "id, code, website_id, locale, base_currency_code, timezone",
 	// Promotions
-	"magento_external_list_sales_rules": "items, total_count",
-	"magento_external_get_sales_rule":   "rule_id, name, is_active, discount_amount",
-	"magento_external_delete_coupon":    "result",
+	"magento_external_list_sales_rules":  "items, total_count",
+	"magento_external_get_sales_rule":    "rule_id, name, is_active, discount_amount",
+	"magento_external_delete_coupon":     "result",
+	"magento_external_create_sales_rule": "rule_id, name, is_active, coupon_type, simple_action, discount_amount",
+	"magento_external_update_sales_rule": "rule_id, name, is_active, coupon_type, simple_action, discount_amount",
+	"magento_external_generate_coupons":  "coupon_codes, count",
+	"magento_external_set_special_price": "sku, price, old_special_price, old_special_from_date, old_special_to_date, special_price, special_from_date, special_to_date, success",
+	"magento_external_bulk_update_price": "total_items, updated_count, failed_count, failed_items, results, success",
 	// Credit Memos
 	"magento_external_list_credit_memos":  "items, total_count",
 	"magento_external_get_credit_memo":    "entity_id, order_id, grand_total, items",
@@ -178,6 +183,9 @@ var toolParamRelated = map[string]map[string]relatedMeta{
 	},
 	"magento_external_public_compare_products": {
 		"skus": {tool: "magento_external_public_search_products", field: "products.items[].sku"},
+	},
+	"magento_external_bulk_update_price": {
+		"skus": {tool: "magento_external_list_products", field: "items[].sku"},
 	},
 	"magento_external_public_update_delivery": {
 		"order_access_token": {tool: lookupOrder, field: "order_access_token"},

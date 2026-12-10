@@ -19,16 +19,17 @@ func clearToolFilterEnv(t *testing.T) {
 func TestRegisterFullScopeByDefault(t *testing.T) {
 	clearToolFilterEnv(t)
 	descs, handlers := tools.Register()
-	if len(descs) != 71 {
-		t.Fatalf("expected full tool scope (71 tools), got %d", len(descs))
+	if len(descs) != 76 {
+		t.Fatalf("expected full tool scope (76 tools), got %d", len(descs))
 	}
 
 	wantedTools := []string{
-		// Products (11)
+		// Products (13)
 		"magento_external_list_products", "magento_external_get_product", "magento_external_create_product",
 		"magento_external_update_product", "magento_external_delete_product", "magento_external_list_product_types",
 		"magento_external_get_product_import_template", "magento_external_import_create_products", "magento_external_import_update_products",
 		"magento_external_get_media_import_status", "magento_external_get_related_products",
+		"magento_external_set_special_price", "magento_external_bulk_update_price",
 		// Public Storefront (12)
 		"magento_external_public_search_products", "magento_external_public_get_product", "magento_external_public_get_outfit",
 		"magento_external_public_list_categories", "magento_external_public_create_cart",
@@ -52,8 +53,9 @@ func TestRegisterFullScopeByDefault(t *testing.T) {
 		"magento_external_list_invoices", "magento_external_get_invoice", "magento_external_create_shipment",
 		// Store (2)
 		"magento_external_list_store_views", "magento_external_list_store_configs",
-		// Promotions & Sales Rules (3)
+		// Promotions & Sales Rules (6)
 		"magento_external_list_sales_rules", "magento_external_get_sales_rule", "magento_external_delete_coupon",
+		"magento_external_create_sales_rule", "magento_external_update_sales_rule", "magento_external_generate_coupons",
 		// Credit Memos / Refunds (3)
 		"magento_external_list_credit_memos", "magento_external_get_credit_memo", "magento_external_create_credit_memo",
 		// CMS (4)

@@ -12,9 +12,9 @@
 
 ## Tool visibility
 
-Full scope by default (27 tools). `MAGENTO_TOOLS=tool1,tool2` narrows to an explicit allowlist.
+Full scope by default (32 tools). `MAGENTO_TOOLS=tool1,tool2` narrows to an explicit allowlist.
 
-## Tools (27)
+## Tools (32)
 
 | Name | Group | Method | Endpoint |
 |---|---|---|---|
@@ -45,3 +45,8 @@ Full scope by default (27 tools). `MAGENTO_TOOLS=tool1,tool2` narrows to an expl
 | `magento_external_create_shipment` | invoices_shipments | POST | `/order/{orderId}/ship` |
 | `magento_external_list_store_views` | store | GET | `/store/storeViews` |
 | `magento_external_list_store_configs` | store | GET | `/store/storeConfigs` |
+| `magento_external_create_sales_rule` | promotions | POST | `/salesRules` |
+| `magento_external_update_sales_rule` | promotions | PUT | `/salesRules/{id}` |
+| `magento_external_generate_coupons` | promotions | POST | `/coupons/generate` |
+| `magento_external_set_special_price` | products | PUT | `/products/{sku}` |
+| `magento_external_bulk_update_price` | products | PUT | `/products/{sku}` (per item) |
