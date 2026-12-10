@@ -17,9 +17,9 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 - Call this tool when a shopper asks where their order is, when it arrives, or what is in it.
 - Both `order_number` and `verification` are required. If the shopper gave only one, ask for the other first. Never guess or reuse a phone/email from another order.
 - Show the result by copying `card` verbatim, as JSON, inside a ```` ```order_status ```` block, then add one or two short sentences (status and estimated delivery).
-- Keep `order_access_token` for follow-up actions on the same order (change delivery address, size exchange). Never show it to the shopper.
+- Keep `order_access_token` for follow-up actions on the same order (change delivery address, size exchange, tickets). Never show it to the shopper.
 - If `verified` is false, relay `message` politely. Do not say whether the order number exists.
-- If `can_change_address` is false and the shopper wants a new address, explain `change_address_reason`. Order cancellation is not offered.
+- Only suggest what the order allows. Change size or address only when `is_editable` (else explain `edit_block_reason` / `change_address_reason`). Cancel (ticket category `cancel`) only when `can_cancel` (else `cancel_block_reason`). Return or exchange after delivery (ticket categories `return`, `exchange`) only when `is_delivered`. A paid order can only be canceled.
 
 ## When to call
 
@@ -42,7 +42,13 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 | `card` | {...} | Compact payload for the chatbox ```` ```order_status ```` block |
 | `order.timeline` | [{"key":"shipping","label":"Đang giao","date":"16/10","status":"current"}] | Steps confirmed → packing → shipping → delivered |
 | `order.estimated_delivery` | "18/10/2026" | Shipment date + configured days, or order date + configured days before shipping |
-| `order.can_change_address` | false | True only before packing starts |
+| `order.can_change_address` | false | Same as `is_editable` (pending, unpaid, not packed) |
+| `order.is_editable` | true | Size or delivery info can still change |
+| `order.edit_block_reason` | "Đơn hàng đã được đóng gói nên không thể thay đổi." | Why it cannot change; null when editable |
+| `order.is_paid` | false | Paid or invoiced |
+| `order.can_cancel` | true | Not shipped and not canceled yet |
+| `order.cancel_block_reason` | null | Why it cannot be canceled |
+| `order.is_shipped` / `order.is_delivered` | false | Handed to the carrier / delivered (return and exchange after delivery need `is_delivered`) |
 | `order_access_token` | "dbo1...." | Proof of verification for follow-up actions, valid ~30 minutes |
 | `token_expires_at` | "2026-10-16T10:30:00+00:00" | When `order_access_token` stops working |
 
