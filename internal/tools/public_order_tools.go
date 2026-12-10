@@ -16,7 +16,8 @@ const (
 	orderUpdateDeliveryPath = "/weaver/order/updateDelivery"
 )
 
-const tokenParamDesc = "REQUIRED. `order_access_token` returned by magento_external_public_lookup_order for this order. If it is missing or expired, call the lookup again."
+const tokenParamDesc = "REQUIRED. The real token string, starting with `dbo1.`, copied exactly from the result of magento_external_public_lookup_order for THIS order. " +
+	"Never a {{...}} or ${...} placeholder, a field path or a description (such a value is refused). If you do not hold it yet, call magento_external_public_lookup_order first, in its own step, then use its result. If the tool says the token is invalid, look the order up again."
 
 func registerPublicOrderTools(add toolAdder) {
 	add(
@@ -130,6 +131,9 @@ func handleMagentoPublicLookupOrder(args json.RawMessage) map[string]interface{}
 
 func handleMagentoPublicUpdateDelivery(args json.RawMessage) map[string]interface{} {
 	m := argMap(args)
+	if bad := rejectPlaceholderArgs(m); bad != nil {
+		return bad
+	}
 	token := strArg(m, "order_access_token")
 	if token == "" {
 		return mcp.ToolResultError("order_access_token is required: verify the order with magento_external_public_lookup_order first")

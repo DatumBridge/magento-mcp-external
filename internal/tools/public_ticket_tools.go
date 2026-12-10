@@ -68,6 +68,9 @@ func registerPublicTicketTools(add toolAdder) {
 }
 
 func requireOrderToken(m map[string]interface{}) (string, map[string]interface{}) {
+	if bad := rejectPlaceholderArgs(m); bad != nil {
+		return "", bad
+	}
 	token := strArg(m, "order_access_token")
 	if token == "" {
 		return "", mcp.ToolResultError("order_access_token is required: verify the order with magento_external_public_lookup_order (or magento_external_public_my_order_detail) first")

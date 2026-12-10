@@ -6,10 +6,6 @@ import (
 	"github.com/datumbridge/magento-mcp/internal/mcp"
 )
 
-// exchangeTokenParamDesc is stricter than tokenParamDesc: agents have sent {{...}} placeholders or prose here.
-const exchangeTokenParamDesc = "REQUIRED. The real token string, starting with `dbo1.`, copied exactly from the result of magento_external_public_lookup_order for THIS order. " +
-	"Never a {{...}} placeholder, a field path or a description. If you do not hold it yet, call magento_external_public_lookup_order first, in its own step, then use its result. If the tool says the token is invalid, look the order up again."
-
 const (
 	exchangeOptionsPath = "/weaver/exchange/options"
 	exchangeCreatePath  = "/weaver/exchange/create"
@@ -27,7 +23,7 @@ func registerPublicExchangeTools(add toolAdder) {
 			"This tool only reads: show the card, then stop and let the shopper pick a size; do not create the request in the same turn. "+
 			"Show the result by copying `card` verbatim inside a ```exchange_options ... ``` block.",
 		publicProps(map[string]interface{}{
-			"order_access_token": map[string]interface{}{"type": "string", "description": exchangeTokenParamDesc},
+			"order_access_token": map[string]interface{}{"type": "string", "description": tokenParamDesc},
 		}),
 		[]string{"order_access_token"},
 		handleMagentoPublicGetExchangeOptions,
@@ -40,7 +36,7 @@ func registerPublicExchangeTools(add toolAdder) {
 			"Only for orders that are pending, unpaid and not packed yet; a paid order can only be canceled (magento_external_public_create_ticket, category cancel). "+
 			"Show the result by copying `card` verbatim inside a ```exchange_request ... ``` block, and tell the shopper the request number.",
 		publicProps(map[string]interface{}{
-			"order_access_token": map[string]interface{}{"type": "string", "description": exchangeTokenParamDesc},
+			"order_access_token": map[string]interface{}{"type": "string", "description": tokenParamDesc},
 			"item":               map[string]interface{}{"type": "string", "description": "The full SKU of the product to exchange, copied from `items[].sku` of magento_external_public_get_exchange_options (e.g. \"M-TEE-016-Trang-M\"). Omit only when the order has one product."},
 			"new_size":           map[string]interface{}{"type": "string", "description": "REQUIRED. The ONE size label the shopper chose from the options, e.g. \"L\". A plain short string: not an expression, not a {{...}} placeholder, not a field path, not a list. Leave the call out until the shopper has named a size."},
 			"method": map[string]interface{}{
@@ -69,6 +65,9 @@ func registerPublicExchangeTools(add toolAdder) {
 
 func handleMagentoPublicGetExchangeOptions(args json.RawMessage) map[string]interface{} {
 	m := argMap(args)
+	if bad := rejectPlaceholderArgs(m); bad != nil {
+		return bad
+	}
 	token := strArg(m, "order_access_token")
 	if token == "" {
 		return mcp.ToolResultError("order_access_token is required: verify the order with magento_external_public_lookup_order first")
@@ -120,6 +119,9 @@ func exchangeItemCard(item map[string]interface{}) map[string]interface{} {
 
 func handleMagentoPublicCreateExchange(args json.RawMessage) map[string]interface{} {
 	m := argMap(args)
+	if bad := rejectPlaceholderArgs(m); bad != nil {
+		return bad
+	}
 	token := strArg(m, "order_access_token")
 	if token == "" {
 		return mcp.ToolResultError("order_access_token is required: verify the order with magento_external_public_lookup_order first")
@@ -161,6 +163,9 @@ func handleMagentoPublicCreateExchange(args json.RawMessage) map[string]interfac
 
 func handleMagentoPublicGetExchangeStatus(args json.RawMessage) map[string]interface{} {
 	m := argMap(args)
+	if bad := rejectPlaceholderArgs(m); bad != nil {
+		return bad
+	}
 	token := strArg(m, "order_access_token")
 	if token == "" {
 		return mcp.ToolResultError("order_access_token is required: verify the order with magento_external_public_lookup_order first")

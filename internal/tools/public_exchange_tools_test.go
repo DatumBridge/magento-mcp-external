@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/datumbridge/magento-mcp/internal/mcp"
@@ -265,5 +266,54 @@ func TestTicketOptions_andStatus(t *testing.T) {
 	st := resultJSON(t, handleMagentoPublicGetTicketStatus(s.args(map[string]interface{}{"order_access_token": "dbo1.x"})))
 	if st["count"].(float64) != 1 {
 		t.Fatalf("status = %+v", st)
+	}
+}
+
+func TestOrderTools_placeholderArgsAreRefusedBeforeTheStore(t *testing.T) {
+	s := newStoreStub(t)
+	s.bodies[exchangeCreatePath] = `{"success":true,"request":{"request_number":"EX000009"}}`
+	cases := []struct {
+		name string
+		call func(json.RawMessage) map[string]interface{}
+		args map[string]interface{}
+		want string
+	}{
+		{"create_exchange token", handleMagentoPublicCreateExchange, map[string]interface{}{"order_access_token": "{{lookup-order-000000011.order_access_token}}", "item": "M-PNT-025-Den-M", "new_size": "S"}, "order_access_token"},
+		{"create_exchange item", handleMagentoPublicCreateExchange, map[string]interface{}{"order_access_token": "dbo1.x.y", "item": "{{options.items[0].sku}}", "new_size": "S"}, "item"},
+		{"create_exchange size", handleMagentoPublicCreateExchange, map[string]interface{}{"order_access_token": "dbo1.x.y", "new_size": "${size}"}, "new_size"},
+		{"get_exchange_options token", handleMagentoPublicGetExchangeOptions, map[string]interface{}{"order_access_token": "{{token}}"}, "order_access_token"},
+		{"get_exchange_status token", handleMagentoPublicGetExchangeStatus, map[string]interface{}{"order_access_token": "${token}"}, "order_access_token"},
+		{"create_ticket token", handleMagentoPublicCreateTicket, map[string]interface{}{"order_access_token": "{{t}}", "category": "cancel"}, "order_access_token"},
+		{"create_ticket item", handleMagentoPublicCreateTicket, map[string]interface{}{"order_access_token": "dbo1.x.y", "category": "return", "item": "{{sku}}", "reason": "defective"}, "item"},
+		{"get_ticket_options token", handleMagentoPublicGetTicketOptions, map[string]interface{}{"order_access_token": "{{t}}"}, "order_access_token"},
+		{"update_delivery token", handleMagentoPublicUpdateDelivery, map[string]interface{}{"order_access_token": "{{t}}", "note": "x"}, "order_access_token"},
+	}
+	for _, c := range cases {
+		res := c.call(s.args(c.args))
+		if isErr, _ := res["isError"].(bool); !isErr {
+			t.Errorf("%s: expected a tool error, got %+v", c.name, res)
+			continue
+		}
+		text := res["content"].([]map[string]string)[0]["text"]
+		if !strings.Contains(text, c.want) || !strings.Contains(text, "placeholder") {
+			t.Errorf("%s: error should name %q and say placeholder: %s", c.name, c.want, text)
+		}
+	}
+	if len(s.calls) != 0 {
+		t.Fatalf("nothing may reach the store: %+v", s.calls)
+	}
+}
+
+func TestOrderTools_realValuesStillPass(t *testing.T) {
+	s := newStoreStub(t)
+	s.bodies[exchangeCreatePath] = `{"success":true,"message":"ok","request":{"request_number":"EX000009"}}`
+	out := resultJSON(t, handleMagentoPublicCreateExchange(s.args(map[string]interface{}{
+		"order_access_token": "dbo1.eyJvIjoxMX0.abc-DEF_123", "item": "M-PNT-025-Den-M", "new_size": "S", "note": "Áo hơi rộng {nhẹ}",
+	})))
+	if out["success"] != true {
+		t.Fatalf("out = %+v", out)
+	}
+	if got := s.calls[exchangeCreatePath]; got["item"] != "M-PNT-025-Den-M" || got["note"] != "Áo hơi rộng {nhẹ}" {
+		t.Fatalf("store got %+v", got)
 	}
 }
