@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/datumbridge/magento-mcp/internal/mcp"
 )
 
 // storeStub answers each module path with a canned body and records the requests.
@@ -118,13 +120,40 @@ func TestExchangeOptions_singleItemCard(t *testing.T) {
 		"color":"Be","current_size":"M","eligible":true,
 		"sizes":[{"label":"M","current":true,"in_stock":true},{"label":"L","current":false,"in_stock":true}],
 		"methods":[{"value":"at_delivery","available":true}],"conditions":[{"key":"window","status":"pass"}]}]}`
-	out := resultJSON(t, handleMagentoPublicGetExchangeOptions(s.args(map[string]interface{}{"order_access_token": "t", "item": "blazer"})))
+	out := resultJSON(t, handleMagentoPublicGetExchangeOptions(s.args(map[string]interface{}{"order_access_token": "t"})))
 	card := out["card"].(map[string]interface{})
 	if card["order_number"] != "000000123" || card["current_size"] != "M" || len(card["sizes"].([]interface{})) != 2 {
 		t.Fatalf("card = %+v", card)
 	}
-	if s.calls[exchangeOptionsPath]["item"] != "blazer" {
-		t.Fatalf("item not forwarded: %+v", s.calls[exchangeOptionsPath])
+}
+
+func TestExchangeOptions_ignoresItemAndSku(t *testing.T) {
+	s := newStoreStub(t)
+	s.bodies[exchangeOptionsPath] = `{"success":true,"order_number":"000000123","items":[
+		{"item_id":1,"name":"Áo blazer","sku":"BLZ-M","sizes":[]},{"item_id":2,"name":"Quần tây","sku":"QT-S","sizes":[]}]}`
+	out := resultJSON(t, handleMagentoPublicGetExchangeOptions(s.args(map[string]interface{}{
+		"order_access_token": "t", "item": "QT-S", "sku": "QT-S",
+	})))
+	if _, sent := s.calls[exchangeOptionsPath]["item"]; sent {
+		t.Fatalf("item must not be forwarded: %+v", s.calls[exchangeOptionsPath])
+	}
+	if cards := out["card"].(map[string]interface{})["items"].([]interface{}); len(cards) != 2 {
+		t.Fatalf("every item must stay in the card: %+v", out["card"])
+	}
+}
+
+func TestExchangeOptions_schemaHasNoItem(t *testing.T) {
+	var props map[string]interface{}
+	registerPublicExchangeTools(func(name, desc string, p map[string]interface{}, required []string, h mcp.ToolHandler) {
+		if name == "magento_external_public_get_exchange_options" {
+			props = p
+		}
+	})
+	if props == nil {
+		t.Fatal("get_exchange_options not registered or has no properties")
+	}
+	if _, has := props["item"]; has {
+		t.Fatalf("get_exchange_options must not take item: %+v", props)
 	}
 }
 

@@ -6,6 +6,10 @@ import (
 	"github.com/datumbridge/magento-mcp/internal/mcp"
 )
 
+// exchangeTokenParamDesc is stricter than tokenParamDesc: agents have sent {{...}} placeholders or prose here.
+const exchangeTokenParamDesc = "REQUIRED. The real token string, starting with `dbo1.`, copied exactly from the result of magento_external_public_lookup_order for THIS order. " +
+	"Never a {{...}} placeholder, a field path or a description. If you do not hold it yet, call magento_external_public_lookup_order first, in its own step, then use its result. If the tool says the token is invalid, look the order up again."
+
 const (
 	exchangeOptionsPath = "/weaver/exchange/options"
 	exchangeCreatePath  = "/weaver/exchange/create"
@@ -19,12 +23,11 @@ func registerPublicExchangeTools(add toolAdder) {
 			"Only orders that are pending, unpaid and not packed yet can change size (lookup `is_editable`); the warehouse then packs the new size instead. "+
 			"If the shopper already received the goods, do not use this tool: create a ticket with magento_external_public_create_ticket, category exchange. "+
 			"Returns the sizes of the same product and colour (with stock), the exchange method (before_packing, with `available` and a `note` when it is not possible) and the exchange conditions with pass/fail for this item. "+
-			"If the order has several products and the shopper did not say which one, pass no `item`: `card` then holds `items`, one entry per product with its own sizes, and the chatbox lets the shopper pick a size for one or more products. Never ask the shopper to type which product. "+
+			"This tool takes no product argument: it always returns every product of the order. An order with several products gives `card.items`, one entry per product with its own sizes, and the chatbox lets the shopper pick a size for one or more products; an order with one product gives a single card. Never ask the shopper to type which product, and never pass `item` or `sku`. "+
 			"This tool only reads: show the card, then stop and let the shopper pick a size; do not create the request in the same turn. "+
 			"Show the result by copying `card` verbatim inside a ```exchange_options ... ``` block.",
 		publicProps(map[string]interface{}{
-			"order_access_token": map[string]interface{}{"type": "string", "description": tokenParamDesc},
-			"item":               map[string]interface{}{"type": "string", "description": "Which product to exchange: its SKU, order item ID or part of its name. Omit when the order has one product."},
+			"order_access_token": map[string]interface{}{"type": "string", "description": exchangeTokenParamDesc},
 		}),
 		[]string{"order_access_token"},
 		handleMagentoPublicGetExchangeOptions,
@@ -37,8 +40,8 @@ func registerPublicExchangeTools(add toolAdder) {
 			"Only for orders that are pending, unpaid and not packed yet; a paid order can only be canceled (magento_external_public_create_ticket, category cancel). "+
 			"Show the result by copying `card` verbatim inside a ```exchange_request ... ``` block, and tell the shopper the request number.",
 		publicProps(map[string]interface{}{
-			"order_access_token": map[string]interface{}{"type": "string", "description": tokenParamDesc},
-			"item":               map[string]interface{}{"type": "string", "description": "SKU, order item ID or name of the product to exchange. Omit when the order has one product."},
+			"order_access_token": map[string]interface{}{"type": "string", "description": exchangeTokenParamDesc},
+			"item":               map[string]interface{}{"type": "string", "description": "The full SKU of the product to exchange, copied from `items[].sku` of magento_external_public_get_exchange_options (e.g. \"M-TEE-016-Trang-M\"). Omit only when the order has one product."},
 			"new_size":           map[string]interface{}{"type": "string", "description": "REQUIRED. The ONE size label the shopper chose from the options, e.g. \"L\". A plain short string: not an expression, not a {{...}} placeholder, not a field path, not a list. Leave the call out until the shopper has named a size."},
 			"method": map[string]interface{}{
 				"type":        "string",
@@ -72,7 +75,6 @@ func handleMagentoPublicGetExchangeOptions(args json.RawMessage) map[string]inte
 	}
 	resp, errResult := callOrderEndpoint(args, exchangeOptionsPath, map[string]interface{}{
 		"order_access_token": token,
-		"item":               firstStrArg(m, "item", "sku"),
 	})
 	if errResult != nil {
 		return errResult
