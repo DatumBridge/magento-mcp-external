@@ -12,7 +12,7 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 
 ## Agent rules
 
-- Call `magento_external_public_get_exchange_options` first, so the shopper picks from real sizes.
+- Call `magento_external_public_get_exchange_options` first, so the shopper picks from real sizes. Then stop and wait: call this tool only in a later turn, after the shopper has chosen one size. Never call both tools in the same turn, and never fill `new_size` yourself.
 - Only for orders that are pending, unpaid and not packed. A paid order can only be canceled (ticket category `cancel`).
 - Copy `card` verbatim inside a ```` ```exchange_request ```` block and give the request number.
 - Each order line can be exchanged once. Staff move the request through Đang kiểm tra → Đổi size thành công in Magento admin (Sales → AI Size Exchanges).
@@ -27,7 +27,7 @@ The shopper picked the new size and method: "Đổi sang size L giúp tôi" (đ�
 |---|---|---|---|---|---|
 | `order_access_token` | yes | string | `"dbo1...."` | `magento_external_public_lookup_order` → `order_access_token` | Pass the `order_access_token` string returned by the lookup for THIS order, exactly as returned (starts with `dbo1.`). Never show it to the shopper, never invent one. If it is missing or expired, run the lookup again. |
 | `item` | no | string | `"BLZ-M-BE"` | `magento_external_public_get_exchange_options` → `items[].sku` | SKU, order item ID or part of the name of the product to exchange. Omit for single-product orders; otherwise use the same value used in the options call. |
-| `new_size` | yes | string | `"L"` | `magento_external_public_get_exchange_options` → `card.sizes[].label` | Size label exactly as the options list it (`"L"`), only one with `in_stock: true` and `current: false`. |
+| `new_size` | yes | string | `"L"` | the shopper's choice among `magento_external_public_get_exchange_options` → `card.sizes` | ONE size label the shopper picked, copied as the options show it (`"L"`), with `in_stock: true` and `current: false`. A short plain string: never an expression, a `{{...}}` placeholder, a field path such as `card.sizes[].label`, or a list of sizes. Do not fill it until the shopper has named a size. |
 | `method` | no | string | `"before_packing"` | `magento_external_public_get_exchange_options` → `card.methods[].value` | Only `"before_packing"` (the warehouse packs the new size instead of the old one). Omit it; the module always stores `before_packing`. |
 | `note` | no | string | `"Áo hơi rộng"` | — | Shopper's own words about the reason. Omit when none. |
 | `store_url` | no | string | "https://store.com" | — | Optional override. When omitted, the tool uses the Magento store connected under Account → Integrations (`credentials_json.base_url`), then `MAGENTO_BASE_URL`. Normally omit it. |

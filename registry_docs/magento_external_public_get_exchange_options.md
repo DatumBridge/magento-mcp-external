@@ -15,7 +15,8 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 - Verify the order first with `magento_external_public_lookup_order` and reuse its `order_access_token`.
 - If the result has `need_item: true`, ask which product to exchange and call again with `item`.
 - Copy `card` verbatim inside a ```` ```exchange_options ```` block. Explain any condition with `status: "fail"`.
-- Size exchange is only possible before packing. When the method has `available: false`, read its `note` to the shopper. If the shopper already received the goods, use `magento_external_public_create_ticket` with category `exchange` (the `sizes` list can be reused for `new_size`).
+- Size exchange is only possible before packing. When the method has `available: false`, read its `note` to the shopper. If the shopper already received the goods, use `magento_external_public_create_ticket` with category `exchange` (there, `new_size` is the one label the shopper chose from `card.sizes`, not the whole list).
+- This tool only reads. After showing the card, stop and ask the shopper to pick a size; creating the request (`magento_external_public_create_exchange`) is a separate later step that needs that chosen size.
 
 ## When to call
 

@@ -20,6 +20,7 @@ func registerPublicExchangeTools(add toolAdder) {
 			"If the shopper already received the goods, do not use this tool: create a ticket with magento_external_public_create_ticket, category exchange. "+
 			"Returns the sizes of the same product and colour (with stock), the exchange method (before_packing, with `available` and a `note` when it is not possible) and the exchange conditions with pass/fail for this item. "+
 			"If the order has several products and the shopper did not say which one, pass nothing: the result lists `items` so you can ask. "+
+			"This tool only reads: show the card, then stop and let the shopper pick a size; do not create the request in the same turn. "+
 			"Show the result by copying `card` verbatim inside a ```exchange_options ... ``` block.",
 		publicProps(map[string]interface{}{
 			"order_access_token": map[string]interface{}{"type": "string", "description": tokenParamDesc},
@@ -32,12 +33,13 @@ func registerPublicExchangeTools(add toolAdder) {
 	add(
 		"magento_external_public_create_exchange",
 		"Size exchange BEFORE PACKING, step 2: create the exchange request after the shopper chose the new size. "+
+			"Call it only in a later turn than magento_external_public_get_exchange_options, once the shopper named ONE size; never fill `new_size` yourself or in the same turn as step 1. "+
 			"Only for orders that are pending, unpaid and not packed yet; a paid order can only be canceled (magento_external_public_create_ticket, category cancel). "+
 			"Show the result by copying `card` verbatim inside a ```exchange_request ... ``` block, and tell the shopper the request number.",
 		publicProps(map[string]interface{}{
 			"order_access_token": map[string]interface{}{"type": "string", "description": tokenParamDesc},
 			"item":               map[string]interface{}{"type": "string", "description": "SKU, order item ID or name of the product to exchange. Omit when the order has one product."},
-			"new_size":           map[string]interface{}{"type": "string", "description": "REQUIRED. New size label from the options, e.g. \"L\"."},
+			"new_size":           map[string]interface{}{"type": "string", "description": "REQUIRED. The ONE size label the shopper chose from the options, e.g. \"L\". A plain short string: not an expression, not a {{...}} placeholder, not a field path, not a list. Leave the call out until the shopper has named a size."},
 			"method": map[string]interface{}{
 				"type":        "string",
 				"description": "Optional. Always before_packing (the warehouse packs the new size instead of the old one); omit it.",
