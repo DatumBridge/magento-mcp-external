@@ -94,16 +94,21 @@ func TestUpdateDelivery_tokenExpiredTellsAgentToLookUpAgain(t *testing.T) {
 	}
 }
 
-func TestExchangeOptions_severalItemsAsksWhich(t *testing.T) {
+func TestExchangeOptions_severalItemsReturnsEveryItemCard(t *testing.T) {
 	s := newStoreStub(t)
 	s.bodies[exchangeOptionsPath] = `{"success":true,"order_number":"000000123","items":[
 		{"item_id":1,"name":"Áo blazer","sku":"BLZ-M","sizes":[]},{"item_id":2,"name":"Quần tây","sku":"QT-S","sizes":[]}]}`
 	out := resultJSON(t, handleMagentoPublicGetExchangeOptions(s.args(map[string]interface{}{"order_access_token": "t"})))
-	if out["need_item"] != true || len(out["items"].([]interface{})) != 2 {
-		t.Fatalf("out = %+v", out)
+	if _, need := out["need_item"]; need {
+		t.Fatalf("need_item must be gone: %+v", out)
 	}
-	if _, hasCard := out["card"]; hasCard {
-		t.Fatal("no card until one item is chosen")
+	card := out["card"].(map[string]interface{})
+	cards := card["items"].([]interface{})
+	if card["order_number"] != "000000123" || len(cards) != 2 {
+		t.Fatalf("card = %+v", card)
+	}
+	if cards[1].(map[string]interface{})["sku"] != "QT-S" {
+		t.Fatalf("second item = %+v", cards[1])
 	}
 }
 
