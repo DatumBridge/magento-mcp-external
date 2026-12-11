@@ -33,7 +33,7 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 
 | Name | Sample | Meaning |
 |---|---|---|
-| `success` | true | `false` when the call failed or the item cannot be handled; then read `message` and `error_code`. |
+| `success` | true | Present and `true` only when the store accepted the request. A refusal carries no `success`: it returns `accepted: false` with `error_code` and `message`. |
 | `eligible` | true | Every checkable condition passes and other sizes exist |
 | `card.sizes` | [{"label":"L","sku":"BLZ-L-BE","in_stock":true,"current":false}] | Sizes in the same colour |
 | `card.methods` | [{"value":"before_packing","available":true,"note":null}] | Only before_packing; `note` holds the reason when not available |
@@ -47,7 +47,7 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 | `not_allowed` | Order canceled |
 | `not_found` | The order has no product that can be exchanged |
 
-The `error_code` values above come back inside a normal result (`success: false`, or `verified: false` for lookup), so read `message`. Everything else is a tool error (`isError: true`, plain text, no `error_code`): `order_access_token is required: verify the order with magento_external_public_lookup_order first`; `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)`; `order support is not available on this store: install and enable the DatumBridge_Chatbot module ...`. Do not retry a message that asks for a missing argument: get the value first.
+The `error_code` values above come back inside a normal result (`accepted: false`, or `verified: false` for lookup). That is the store's answer, not a tool failure and not a wrong argument: do not retry or change the arguments, tell the shopper `message`. Everything else is a tool error (`isError: true`, plain text, no `error_code`): `order_access_token is required: verify the order with magento_external_public_lookup_order first`; `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)`; `order support is not available on this store: install and enable the DatumBridge_Chatbot module ...`. Do not retry a message that asks for a missing argument: get the value first.
 
 ## Cases
 

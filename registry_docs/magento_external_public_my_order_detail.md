@@ -46,7 +46,7 @@ A logged-in shopper picks an order from the list or names one: "Xem đơn 000000
 | `not_found` | No such order in this account |
 | `invalid_input` | No order number |
 
-The `error_code` values above come back inside a normal result (`success: false`, or `verified: false` for lookup), so read `message`. Everything else is a tool error (`isError: true`, plain text, no `error_code`): `customer_access_token is required; the shopper is not logged in, use magento_external_public_lookup_order instead`; `order_number is required; call magento_external_public_my_orders to list the shopper's orders`; `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)`; `order support is not available on this store: install and enable the DatumBridge_Chatbot module ...`. Do not retry a message that asks for a missing argument: get the value first.
+The `error_code` values above come back inside a normal result (`accepted: false`, or `verified: false` for lookup). That is the store's answer, not a tool failure and not a wrong argument: do not retry or change the arguments, tell the shopper `message`. Everything else is a tool error (`isError: true`, plain text, no `error_code`): `customer_access_token is required; the shopper is not logged in, use magento_external_public_lookup_order instead`; `order_number is required; call magento_external_public_my_orders to list the shopper's orders`; `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)`; `order support is not available on this store: install and enable the DatumBridge_Chatbot module ...`. Do not retry a message that asks for a missing argument: get the value first.
 
 ## Cases
 

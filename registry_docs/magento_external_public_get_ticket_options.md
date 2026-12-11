@@ -31,7 +31,7 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 
 | Name | Sample | Meaning |
 |---|---|---|
-| `success` | true | `false` when the call failed or the item cannot be handled; then read `message` and `error_code`. |
+| `success` | true | Present and `true` only when the store accepted the request. A refusal carries no `success`: it returns `accepted: false` with `error_code` and `message`. |
 | `card.categories` | [{"value":"return","label":"Hoàn trả hàng","needs_item":true,"available":false,"unavailable_reason":"Chỉ có thể hoàn trả sau khi bạn đã nhận hàng.","needs_qty":true,"needs_reason":true,"needs_size":false,"photos_required":true}] | Request types and what each needs |
 | `card.return_reasons` | [{"value":"wrong_size","label":"Không vừa size"}] | Reason codes for `return` |
 | `card.items` | [{"item_id":3,"name":"Áo blazer","sku":"BLZ-M-BE","size":"M","color":"Be","qty_ordered":2,"returnable_qty":1}] | Order products; `returnable_qty` 0 means it cannot be picked |
@@ -43,7 +43,7 @@ The MCP server decides this row. Weaver reads it on Setup and does not let an ad
 |---|---|
 | `token_invalid` | Look the order up again |
 
-The `error_code` values above come back inside a normal result (`success: false`, or `verified: false` for lookup), so read `message`. Everything else is a tool error (`isError: true`, plain text, no `error_code`): `order_access_token is required: verify the order with magento_external_public_lookup_order (or magento_external_public_my_order_detail) first`; `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)`; `order support is not available on this store: install and enable the DatumBridge_Chatbot module ...`. Do not retry a message that asks for a missing argument: get the value first.
+The `error_code` values above come back inside a normal result (`accepted: false`, or `verified: false` for lookup). That is the store's answer, not a tool failure and not a wrong argument: do not retry or change the arguments, tell the shopper `message`. Everything else is a tool error (`isError: true`, plain text, no `error_code`): `order_access_token is required: verify the order with magento_external_public_lookup_order (or magento_external_public_my_order_detail) first`; `store_url is required (connect the store under Account → Integrations, or configure MAGENTO_BASE_URL)`; `order support is not available on this store: install and enable the DatumBridge_Chatbot module ...`. Do not retry a message that asks for a missing argument: get the value first.
 
 ## Cases
 

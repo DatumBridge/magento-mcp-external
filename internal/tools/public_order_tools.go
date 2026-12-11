@@ -83,13 +83,16 @@ func callOrderEndpoint(args json.RawMessage, path string, body map[string]interf
 	return resp, nil
 }
 
-// failureResult relays a business failure (not verified, not allowed, token
-// expired...) as a normal result so the agent explains it to the shopper.
+// failureResult relays a business refusal (not verified, not allowed, token
+// expired...) as a normal answer so the agent explains it to the shopper.
+// It carries no `success` field: a refusal is the tool working, not failing,
+// and a `success: false` makes the agent runtime treat the call as broken.
 func failureResult(resp map[string]interface{}) map[string]interface{} {
 	out := map[string]interface{}{
-		"success":    false,
+		"accepted":   false,
 		"error_code": resp["error_code"],
 		"message":    resp["message"],
+		"note":       "This is the store's answer, not a tool failure and not a wrong argument. Do not retry or change the arguments: tell the shopper `message` and offer another option or staff help.",
 	}
 	if resp["error_code"] == "token_invalid" {
 		out["next_step"] = "Call magento_external_public_lookup_order again with the order number and the email/phone the shopper already gave, then retry."
@@ -116,7 +119,7 @@ func handleMagentoPublicLookupOrder(args json.RawMessage) map[string]interface{}
 	if verified, _ := resp["verified"].(bool); !verified || order == nil {
 		out := failureResult(resp)
 		out["verified"] = false
-		delete(out, "success")
+		delete(out, "accepted")
 		return jsonResult(out)
 	}
 

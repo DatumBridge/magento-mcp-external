@@ -63,7 +63,7 @@ func TestUpdateDelivery_notAllowedIsRelayed(t *testing.T) {
 	out := resultJSON(t, handleMagentoPublicUpdateDelivery(s.args(map[string]interface{}{
 		"order_access_token": "dbo1.x.y", "street": "456 Lê Lợi", "district": "Quận 1", "province": "TP.HCM",
 	})))
-	if out["success"] != false || out["error_code"] != "not_allowed" {
+	if _, has := out["success"]; has || out["accepted"] != false || out["error_code"] != "not_allowed" || out["message"] == nil {
 		t.Fatalf("out = %+v", out)
 	}
 	if got := s.calls[orderUpdateDeliveryPath]; got["order_access_token"] != "dbo1.x.y" || got["district"] != "Quận 1" {
